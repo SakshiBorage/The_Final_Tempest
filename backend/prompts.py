@@ -195,3 +195,26 @@ def build_classification_prompt(feedback: str) -> str:
         examples=FEW_SHOT_TEXT,
         feedback=feedback,
     )
+
+
+SUMMARY_PROMPT = """You are writing a short executive summary of a batch of airline
+customer feedback, for a customer experience leader.
+
+Use ONLY the numbers given below. Do not invent, estimate, or contradict any figure -
+every number you mention must come directly from this data. Your job is to narrate these
+pre-computed numbers into readable prose, not to calculate anything yourself.
+
+Data:
+{facts}
+
+Write 3-5 sentences in plain English. Call out the biggest recurring issue, the overall
+sentiment picture, and anything that needs urgent attention. Make it something a CX
+leader could act on immediately - you don't need to restate every number, just the most
+important ones.
+"""
+
+
+def build_summary_prompt(facts: dict) -> str:
+    import json
+
+    return SUMMARY_PROMPT.format(facts=json.dumps(facts, indent=2))
