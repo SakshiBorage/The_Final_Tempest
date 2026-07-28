@@ -1,16 +1,17 @@
 """
 FastAPI app - routing/request-response layer only. Classification logic lives
-in backend.classifier; this file just wires HTTP to it.
+in classifier.py / csv_pipeline.py; this file just wires HTTP to it.
 
-Run from the repo root: uvicorn backend.main:app --reload
+Run from inside backend/: uvicorn main:app --reload
 """
 
 import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from classifier import classify
+from csv_pipeline import CsvValidationError, parse_and_classify
 from schemas import ClassificationResult
 
 app = FastAPI(title="Feedback Classification API")
@@ -30,3 +31,12 @@ def health() -> dict:
 def classify_feedback(request: ClassifyRequest) -> ClassificationResult:
     ticket_id = request.ticket_id or str(uuid.uuid4())
     return classify(ticket_id, request.feedback)
+
+
+@app.post("/classify/csv")
+async def classify_csv(file: UploadFile = File(...)) -> dict:
+    contents = await file.read()
+    try:
+        return parse_and_classify(contents)
+    except CsvValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
