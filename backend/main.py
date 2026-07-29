@@ -8,6 +8,7 @@ Run from inside backend/: uvicorn main:app --reload
 import uuid
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from classifier import classify
@@ -15,6 +16,16 @@ from csv_pipeline import CsvValidationError, parse_and_classify
 from schemas import ClassificationResult
 
 app = FastAPI(title="Feedback Classification API")
+
+# The frontend is served as a separate static site (different origin/port), so
+# the browser needs explicit CORS permission to call this API. Local dev only -
+# tighten allow_origins before any real deployment.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class ClassifyRequest(BaseModel):

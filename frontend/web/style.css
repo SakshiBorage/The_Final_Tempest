@@ -1,0 +1,370 @@
+:root {
+  --bg: #f4f5f9;
+  --surface: #ffffff;
+  --border: #e5e7f0;
+  --text: #191c26;
+  --text-muted: #6b7182;
+  --accent: #3a5cff;
+  --accent-dark: #2c46d1;
+  --accent-soft: #eef1ff;
+  --positive: #17974a;
+  --negative: #dc3d3d;
+  --neutral: #8a8f9c;
+  --urgency-high: #dc3d3d;
+  --urgency-medium: #dd9d2b;
+  --urgency-low: #2f9e52;
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 20, 40, 0.04), 0 4px 14px rgba(16, 20, 40, 0.06);
+  --shadow-hover: 0 4px 10px rgba(16, 20, 40, 0.06), 0 10px 26px rgba(16, 20, 40, 0.09);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page-header {
+  padding: 2.25rem 2.5rem 1.5rem;
+  background: linear-gradient(135deg, #1f2c73 0%, var(--accent) 100%);
+  color: #fff;
+}
+
+.page-header h1 {
+  margin: 0 0 0.3rem;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.95rem;
+}
+
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.upload-panel {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  box-shadow: var(--shadow);
+  flex-wrap: wrap;
+}
+
+.file-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+  background: var(--bg);
+  transition: border-color 0.15s ease;
+}
+
+.file-label:hover {
+  border-color: var(--accent);
+}
+
+.file-label input[type="file"] {
+  max-width: 220px;
+  font-size: 0.85rem;
+}
+
+#file-name {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.7rem 1.5rem;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(58, 92, 255, 0.35);
+  transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+button:not(:disabled):hover {
+  background: var(--accent-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(58, 92, 255, 0.4);
+}
+
+.status {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.status.error {
+  color: var(--negative);
+  font-weight: 600;
+}
+
+/* The hidden attribute must win over any layout display rule below it -
+   without this, #results (and everything inside it, including the charts)
+   renders before any CSV has been processed. */
+#results[hidden] {
+  display: none;
+}
+
+#results {
+  margin-top: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.summary-card {
+  position: relative;
+  background: var(--accent-soft);
+  border: 1px solid #d6ddff;
+  border-radius: var(--radius);
+  padding: 1.35rem 1.5rem 1.35rem 1.75rem;
+  overflow: hidden;
+}
+
+.summary-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--accent);
+}
+
+.summary-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.summary-card p {
+  margin: 0;
+  color: var(--text);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1rem;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.2rem;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+.kpi-label {
+  display: block;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+.kpi-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#skip-reasons-section summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+#skip-reasons-list {
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.3rem 1.3rem;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+.chart-card--wide {
+  grid-column: 1 / -1;
+}
+
+.chart-card h3 {
+  margin: 0 0 0.9rem;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* Fixed-height wrapper + Chart.js maintainAspectRatio:false keeps every
+   chart the same height regardless of how many bars/labels it has -
+   otherwise cards drift out of alignment with each other. */
+.chart-container {
+  position: relative;
+  height: 240px;
+  width: 100%;
+}
+
+.chart-container--wide {
+  height: 280px;
+}
+
+@media (max-width: 720px) {
+  .charts-grid {
+    grid-template-columns: 1fr;
+  }
+  .chart-card--wide {
+    grid-column: 1;
+  }
+}
+
+.explorer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  box-shadow: var(--shadow);
+}
+
+.explorer-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.explorer-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  margin-right: auto;
+}
+
+.explorer-header label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+#category-filter {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.25rem;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+th, td {
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tbody tr {
+  transition: background 0.1s ease;
+}
+
+tbody tr:hover {
+  background: var(--accent-soft);
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.pill--positive { background: rgba(23, 151, 74, 0.12); color: var(--positive); }
+.pill--negative { background: rgba(220, 61, 61, 0.12); color: var(--negative); }
+.pill--neutral { background: rgba(138, 143, 156, 0.15); color: var(--neutral); }
+
+.pill--high { background: rgba(220, 61, 61, 0.12); color: var(--urgency-high); }
+.pill--medium { background: rgba(221, 157, 43, 0.15); color: var(--urgency-medium); }
+.pill--low { background: rgba(47, 158, 82, 0.12); color: var(--urgency-low); }
