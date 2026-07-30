@@ -21,6 +21,8 @@ from temporal.activities import (
     classify_activity,
     compute_analytics_activity,
     generate_summary_activity,
+    match_theme_activity,
+    persist_feedback_activity,
 )
 from temporal.constants import TASK_QUEUE, TEMPORAL_ADDRESS
 from temporal.workflows import ClassifyBatchWorkflow
@@ -33,7 +35,13 @@ async def main() -> None:
         client,
         task_queue=TASK_QUEUE,
         workflows=[ClassifyBatchWorkflow],
-        activities=[classify_activity, compute_analytics_activity, generate_summary_activity],
+        activities=[
+            classify_activity,
+            compute_analytics_activity,
+            generate_summary_activity,
+            match_theme_activity,
+            persist_feedback_activity,
+        ],
         # Our activities are synchronous (blocking OpenAI calls) - Temporal
         # needs an executor to run them in, since a sync def can't be
         # awaited directly the way an `async def` activity could.

@@ -5,13 +5,18 @@ iterated on independently of the calling/orchestration logic.
 Few-shot examples are deliberately chosen, not random - each teaches the model
 one specific distinction. See the `why` field on each; that's also the answer
 to "why did you pick these examples" during review.
+
+Phase D change: the model now EXTRACTS a theme as free text (a raw phrase),
+instead of picking from a fixed per-category list. The fixed lists that used
+to live here moved to being the *seed data* for theme_registry (Phase C) -
+matching/canonicalizing a raw phrase against that registry is Phase E, not
+this prompt's job. This prompt's only job is to produce a clean, consistently
+phrased raw theme.
 """
 
-from taxonomy import THEMES_BY_CATEGORY
+from taxonomy import CATEGORIES
 
-TAXONOMY_TEXT = "\n".join(
-    f'- "{category}": themes = {themes}' for category, themes in THEMES_BY_CATEGORY.items()
-)
+CATEGORY_LIST_TEXT = "\n".join(f'- "{category}"' for category in CATEGORIES)
 
 CATEGORY_BOUNDARY_NOTES = """
 Category boundary rules (these categories are the easiest to confuse - follow exactly):
@@ -41,6 +46,18 @@ related to any real issue/experience, do not force it into a category. Classify 
 category "general_inquiry", theme "Unclear", sentiment "Neutral", sentiment_score 0.0,
 urgency "Low", actionable false, additional_issues []. Do not guess a specific category
 just to avoid using this fallback.
+"""
+
+THEME_EXTRACTION_NOTES = """
+Theme extraction rules:
+- The theme is a concise 3-6 word NOUN PHRASE naming the specific reason for the
+  feedback - e.g. "Damaged Baggage", "Duplicate Charge On Renewal", "Rude Gate Agent".
+- No full sentences. No verbs like "is"/"was"/"has been". No pronouns.
+- Do not just restate the category name (e.g. do not output "Baggage Issue" for the
+  "baggage" category - name the SPECIFIC problem, e.g. "Damaged Baggage").
+- Be consistent: the same underlying problem should be phrased the same way across
+  different tickets whenever possible (e.g. always "Duplicate Charge", not sometimes
+  "Charged Twice" and sometimes "Double Billing" for the same kind of issue).
 """
 
 # Each example: (feedback, expected_output, why_this_example_was_chosen)
@@ -160,9 +177,9 @@ experience) - judge sentiment and urgency from the real situation described, not
 the surface tone of the words.
 {boundary_notes}
 {out_of_scope_notes}
-Categories and their allowed themes (pick exactly one category, then exactly one theme
-that belongs to that category - never invent a category or theme):
-{taxonomy}
+{theme_notes}
+Categories (pick exactly one - never invent a category):
+{categories}
 
 Examples:
 {examples}
@@ -171,13 +188,13 @@ Now classify this feedback. Return ONLY valid JSON, no markdown, no extra text, 
 exact shape:
 {{
   "primary_category": "<one of the categories above>",
-  "primary_theme": "<one theme belonging to that category>",
+  "primary_theme": "<a concise 3-6 word noun phrase - see theme extraction rules above>",
   "sentiment": "Positive" | "Neutral" | "Negative",
   "sentiment_score": <float from -1.0 to 1.0, sign-consistent with sentiment>,
   "urgency": "Low" | "Medium" | "High",
   "actionable": true | false,
   "additional_issues": [
-    {{"category": "<category>", "theme": "<theme>", "urgency": "Low" | "Medium" | "High"}}
+    {{"category": "<category>", "theme": "<noun phrase>", "urgency": "Low" | "Medium" | "High"}}
   ]
 }}
 
@@ -191,7 +208,8 @@ def build_classification_prompt(feedback: str) -> str:
     return CLASSIFICATION_PROMPT.format(
         boundary_notes=CATEGORY_BOUNDARY_NOTES,
         out_of_scope_notes=OUT_OF_SCOPE_NOTES,
-        taxonomy=TAXONOMY_TEXT,
+        theme_notes=THEME_EXTRACTION_NOTES,
+        categories=CATEGORY_LIST_TEXT,
         examples=FEW_SHOT_TEXT,
         feedback=feedback,
     )

@@ -29,6 +29,7 @@ class ClassifyBatchWorkflow:
     @workflow.run
     async def run(self, tickets: list[dict], total_rows: int, skipped: int) -> dict:
         results: list[ClassificationResult] = []
+        csv_batch_id = workflow.info().workflow_id  # already unique per upload
 
         for ticket in tickets:  # SEQUENTIAL - one at a time, in order
             try:
@@ -56,6 +57,24 @@ class ClassifyBatchWorkflow:
                 )
                 result = ClassificationResult.fallback(ticket["ticket_id"])
             results.append(result)
+
+            match = await workflow.execute_activity(
+                activities.match_theme_activity,
+                args=[result.primary_category, result.primary_theme],
+                start_to_close_timeout=timedelta(seconds=30),
+            )
+
+            await workflow.execute_activity(
+                activities.persist_feedback_activity,
+                args=[
+                    csv_batch_id,
+                    ticket["feedback"],
+                    result,
+                    match["theme_id"],
+                    match["similarity_score"],
+                ],
+                start_to_close_timeout=timedelta(seconds=30),
+            )
 
         analytics = await workflow.execute_activity(
             activities.compute_analytics_activity,

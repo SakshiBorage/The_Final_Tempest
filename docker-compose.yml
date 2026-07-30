@@ -1,0 +1,77 @@
+# Local infrastructure for this project: Temporal Server (+ its own internal
+# Postgres, used only for Temporal's own workflow history) AND our app's
+# separate Postgres (for feedback/theme-registry data, Phase A onward).
+#
+# These are two DIFFERENT Postgres instances on purpose: Temporal's internal
+# storage should not be mixed with application data/migrations - each has its
+# own container, volume, and port.
+#
+# Versions matched to the Temporal stack already running on this machine, so
+# switching over is a drop-in replacement.
+#
+# Start:        docker compose up -d
+# Temporal UI:  http://localhost:8080
+# App Postgres: localhost:5433 (see POSTGRES_* below for credentials)
+# Stop:         docker compose down
+
+services:
+  # --- Temporal's own internal storage (workflow/activity history) ---
+  temporal-postgresql:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+    volumes:
+      - temporal-postgres-data:/var/lib/postgresql/data
+
+  temporal:
+    image: temporalio/auto-setup:1.29.1
+    depends_on:
+      - temporal-postgresql
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal
+      - POSTGRES_SEEDS=temporal-postgresql
+    ports:
+      - "7233:7233" # gRPC endpoint - our Worker/Client connects here
+
+  temporal-ui:
+    image: temporalio/ui:2.34.0
+    depends_on:
+      - temporal
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8080:8080"
+
+  temporal-admin-tools:
+    image: temporalio/admin-tools:1.29.1-tctl-1.18.4-cli-1.5.0
+    depends_on:
+      - temporal
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+    stdin_open: true
+    tty: true
+
+  # --- OUR application's own Postgres (feedback + theme registry data) ---
+  # pgvector/pgvector image = Postgres with the pgvector extension available,
+  # so Phase B (embeddings) can `CREATE EXTENSION vector;` without a rebuild.
+  app-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: feedback_app
+    ports:
+      - "5433:5432" # distinct host port - Temporal's own postgres isn't
+                     # exposed to the host at all, but this keeps app-db
+                     # unambiguous and directly connectable for local dev
+    volumes:
+      - app-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  temporal-postgres-data:
+  app-postgres-data:
