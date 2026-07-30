@@ -48,6 +48,6 @@ def classify_feedback(request: ClassifyRequest) -> ClassificationResult:
 async def classify_csv(file: UploadFile = File(...)) -> dict:
     contents = await file.read()
     try:
-        return parse_and_classify(contents)
+        return await parse_and_classify(contents)
     except CsvValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))

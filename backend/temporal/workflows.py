@@ -1,0 +1,76 @@
+"""
+The Workflow - durable orchestration logic. Must be deterministic and
+replayable: it may only call Activities (real work), never talk to OpenAI
+directly, never use real wall-clock time/randomness itself.
+
+`imports_passed_through()` below tells Temporal's sandbox "these imports
+touch non-deterministic things (env vars, an OpenAI client) at import time,
+but we're only using them for their function/type REFERENCES here, not
+executing their bodies inside the workflow" - it's what lets a workflow file
+safely reference activity functions.
+
+ClassifyBatchWorkflow processes tickets ONE AT A TIME, IN ORDER - a plain
+sequential loop, same behavior as today's Python for-loop. No child
+workflows, no concurrency - that's deliberately out of scope for this pass.
+"""
+
+from datetime import timedelta
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+
+with workflow.unsafe.imports_passed_through():
+    from schemas import ClassificationResult
+    from temporal import activities
+
+
+@workflow.defn
+class ClassifyBatchWorkflow:
+    @workflow.run
+    async def run(self, tickets: list[dict], total_rows: int, skipped: int) -> dict:
+        results: list[ClassificationResult] = []
+
+        for ticket in tickets:  # SEQUENTIAL - one at a time, in order
+            try:
+                result = await workflow.execute_activity(
+                    activities.classify_activity,
+                    args=[ticket["ticket_id"], ticket["feedback"]],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=1),
+                        backoff_coefficient=2.0,
+                        # An auth error will never succeed on retry - fail
+                        # fast into the fallback below instead of burning
+                        # attempts.
+                        non_retryable_error_types=["AuthenticationError"],
+                    ),
+                )
+            except Exception as e:
+                # Retries (if any applied) are exhausted, or the failure was
+                # non-retryable. Same safe shape classifier.py's classify()
+                # would have returned - just decided here instead, after
+                # Temporal actually tried to recover the transient case.
+                workflow.logger.warning(
+                    f"ticket {ticket['ticket_id']} classification failed: {e}"
+                )
+                result = ClassificationResult.fallback(ticket["ticket_id"])
+            results.append(result)
+
+        analytics = await workflow.execute_activity(
+            activities.compute_analytics_activity,
+            args=[results],
+            start_to_close_timeout=timedelta(seconds=30),
+        )
+
+        executive_summary = await workflow.execute_activity(
+            activities.generate_summary_activity,
+            args=[total_rows, len(results), skipped, analytics],
+            start_to_close_timeout=timedelta(seconds=30),
+        )
+
+        return {
+            "results": results,
+            "analytics": analytics,
+            "executive_summary": executive_summary,
+        }
