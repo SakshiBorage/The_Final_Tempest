@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkyPulse — Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body class="admin-page">
+
+  <header class="brand-bar">
+    <a href="index.html" class="brand">
+      <span class="brand-mark">✈</span>
+      <span class="brand-name">Sky<span class="brand-name-accent">Pulse</span></span>
+    </a>
+    <span class="brand-tagline">Admin &middot; Feedback Intelligence</span>
+  </header>
+
+  <main class="page">
+    <section class="control-panel">
+      <div class="control-info">
+        <span id="report-window">-</span>
+        <span id="report-generated" class="text-muted"></span>
+      </div>
+      <button id="generate-now-btn">Generate Now</button>
+      <div id="status" class="status" hidden></div>
+    </section>
+
+    <section id="empty-state" hidden>
+      <p>No analysis yet.</p>
+      <p id="next-run-text" class="text-muted"></p>
+    </section>
+
+    <section id="results" hidden>
+      <section class="summary-card">
+        <h2>Executive Summary</h2>
+        <p id="executive-summary"></p>
+      </section>
+
+      <section class="kpi-grid" id="kpi-grid"></section>
+
+      <section class="charts-grid">
+        <div class="chart-card">
+          <h3>Category Distribution</h3>
+          <div class="chart-container"><canvas id="chart-category"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Sentiment Distribution</h3>
+          <div class="chart-container"><canvas id="chart-sentiment"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Urgency Distribution (primary issue)</h3>
+          <div class="chart-container"><canvas id="chart-urgency"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Urgency Roll-up (incl. secondary issues)</h3>
+          <div class="chart-container"><canvas id="chart-urgency-rollup"></canvas></div>
+        </div>
+        <div class="chart-card chart-card--wide">
+          <h3>Theme Frequency</h3>
+          <div class="chart-container chart-container--wide"><canvas id="chart-theme"></canvas></div>
+        </div>
+      </section>
+
+      <section class="explorer">
+        <div class="explorer-header">
+          <h2>Feedback Explorer</h2>
+          <label for="category-filter">Filter by category</label>
+          <select id="category-filter"></select>
+        </div>
+        <div class="table-wrapper">
+          <table id="results-table">
+            <colgroup>
+              <col style="width: 12%" />
+              <col style="width: 16%" />
+              <col style="width: 34%" />
+              <col style="width: 12%" />
+              <col style="width: 8%" />
+              <col style="width: 10%" />
+              <col style="width: 8%" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Category</th>
+                <th>Theme</th>
+                <th>Sentiment</th>
+                <th>Score</th>
+                <th>Urgency</th>
+                <th>Actionable</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>

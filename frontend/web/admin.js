@@ -1,8 +1,8 @@
-// Vanilla JS - pure HTTP client + rendering layer.
-// No classification/aggregation logic here: every number and label comes
-// straight from the backend's /analytics/latest response. The dashboard
-// never uploads anything or triggers classification itself - it just reads
-// whatever the scheduled (or manually-triggered) report generation produced.
+// Admin dashboard - pure HTTP client + rendering layer. No classification/
+// aggregation logic here: every number and label comes straight from the
+// backend's /analytics/latest response. Never uploads anything or triggers
+// classification itself - it just reads whatever the scheduled (or
+// manually-triggered) report generation produced.
 
 const BACKEND_URL = "http://localhost:8000";
 
@@ -10,68 +10,11 @@ const statusEl = document.getElementById("status");
 const emptyStateSection = document.getElementById("empty-state");
 const resultsSection = document.getElementById("results");
 const generateNowBtn = document.getElementById("generate-now-btn");
-const submitText = document.getElementById("submit-text");
-const submitBtn = document.getElementById("submit-btn");
-const submitResult = document.getElementById("submit-result");
 
 let charts = {};
 let allResults = [];
 
 document.addEventListener("DOMContentLoaded", loadLatestReport);
-
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-content").forEach((section) => (section.hidden = true));
-
-    btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).hidden = false;
-
-    // Charts rendered while their tab was hidden compute a 0-size canvas -
-    // force a resize now that the container is actually visible.
-    if (btn.dataset.tab === "dashboard") {
-      Object.values(charts).forEach((chart) => chart.resize());
-    }
-  });
-});
-
-submitBtn.addEventListener("click", async () => {
-  const feedback = submitText.value.trim();
-  if (!feedback) return;
-
-  submitBtn.disabled = true;
-  submitResult.hidden = true;
-
-  try {
-    const response = await fetch(`${BACKEND_URL}/classify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ feedback }),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      throw new Error(errorBody.detail || `Request failed (${response.status})`);
-    }
-
-    const result = await response.json();
-    submitResult.hidden = false;
-    submitResult.classList.remove("error");
-    submitResult.innerHTML =
-      `Classified as <strong>${result.primary_category}</strong> / ` +
-      `<strong>${result.primary_theme}</strong> ` +
-      `(<span class="pill ${sentimentPillClass(result.sentiment)}">${result.sentiment}</span> ` +
-      `<span class="pill ${urgencyPillClass(result.urgency)}">${result.urgency}</span>) ` +
-      `- persisted, will count toward the next report.`;
-    submitText.value = "";
-  } catch (err) {
-    submitResult.hidden = false;
-    submitResult.classList.add("error");
-    submitResult.textContent = `Error: ${err.message}`;
-  } finally {
-    submitBtn.disabled = false;
-  }
-});
 
 generateNowBtn.addEventListener("click", async () => {
   generateNowBtn.disabled = true;
@@ -141,11 +84,17 @@ function renderReport(report) {
 
   renderExecutiveSummary(report.executive_summary);
   renderKpis(allResults.length, analytics);
-  renderCharts(analytics);
   renderCategoryFilter(analytics.category_distribution);
   renderTable(allResults);
 
+  // Charts must be created AFTER the container is visible, not before -
+  // Chart.js reads the canvas's rendered size at construction time, and a
+  // canvas inside a display:none ancestor measures 0x0. Chromium browsers
+  // often recover once the container appears later, but Safari does not
+  // reliably re-measure a chart that was created at zero size - this was
+  // rendering blank bars/graphs specifically in Safari.
   resultsSection.hidden = false;
+  renderCharts(analytics);
 }
 
 function formatDate(iso) {
@@ -164,7 +113,7 @@ function renderKpis(totalFeedback, analytics) {
     ["Avg Sentiment Score", analytics.avg_sentiment_score.toFixed(2)],
     ["High Urgency", analytics.high_urgency_count],
     ["Actionable", analytics.actionable_count],
-    ["Top Category", analytics.top_category || "-"],
+    ["Top Category", analytics.top_category ? formatCategoryLabel(analytics.top_category) : "-"],
     ["Top Theme (overall)", analytics.top_theme || "-"],
     ["Top Theme (in Top Category)", analytics.top_theme_in_top_category || "-"],
   ];
@@ -183,21 +132,24 @@ function renderKpis(totalFeedback, analytics) {
 
 const SENTIMENT_COLORS = { Positive: "#17974a", Neutral: "#8a8f9c", Negative: "#dc3d3d" };
 const URGENCY_COLORS = { Low: "#2f9e52", Medium: "#dd9d2b", High: "#dc3d3d" };
-const DEFAULT_COLOR = "#3a5cff";
+const DEFAULT_COLOR = "#0b2545";
 
 function renderCharts(analytics) {
-  renderBarChart("chart-category", analytics.category_distribution);
+  renderBarChart("chart-category", analytics.category_distribution, null, formatCategoryLabel);
   renderBarChart("chart-sentiment", analytics.sentiment_distribution, SENTIMENT_COLORS);
   renderBarChart("chart-urgency", analytics.urgency_distribution, URGENCY_COLORS);
   renderBarChart("chart-urgency-rollup", analytics.urgency_rollup_distribution, URGENCY_COLORS);
   renderBarChart("chart-theme", analytics.theme_distribution);
 }
 
-function renderBarChart(canvasId, distribution, colorMap) {
+function renderBarChart(canvasId, distribution, colorMap, labelFormatter) {
   const ctx = document.getElementById(canvasId);
-  const labels = Object.keys(distribution);
+  const rawLabels = Object.keys(distribution);
   const values = Object.values(distribution);
-  const colors = colorMap ? labels.map((l) => colorMap[l] || DEFAULT_COLOR) : DEFAULT_COLOR;
+  // colorMap lookups (sentiment/urgency) key on the raw value - only the
+  // displayed labels get formatted, never the color lookup.
+  const colors = colorMap ? rawLabels.map((l) => colorMap[l] || DEFAULT_COLOR) : DEFAULT_COLOR;
+  const labels = labelFormatter ? rawLabels.map(labelFormatter) : rawLabels;
 
   if (charts[canvasId]) {
     charts[canvasId].destroy();
@@ -246,18 +198,27 @@ function renderBarChart(canvasId, distribution, colorMap) {
   });
 }
 
+// Backend category values are slugs (e.g. "flight_disruption") - display
+// them as readable labels everywhere they show up (filter, table, KPIs),
+// while filtering logic still matches on the raw slug value.
+function formatCategoryLabel(category) {
+  return category
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 function renderCategoryFilter(categoryDistribution) {
   const select = document.getElementById("category-filter");
-  select.innerHTML = Object.keys(categoryDistribution)
+  const options = Object.keys(categoryDistribution)
     .sort()
-    .map((category) => `<option value="${category}">${category}</option>`)
+    .map((category) => `<option value="${category}">${formatCategoryLabel(category)}</option>`)
     .join("");
+  select.innerHTML = `<option value="">All Categories</option>${options}`;
 
   select.onchange = () => {
-    const selected = Array.from(select.selectedOptions).map((o) => o.value);
-    const filtered = selected.length
-      ? allResults.filter((r) => selected.includes(r.primary_category))
-      : allResults;
+    const selected = select.value;
+    const filtered = selected ? allResults.filter((r) => r.primary_category === selected) : allResults;
     renderTable(filtered);
   };
 }
@@ -278,8 +239,8 @@ function renderTable(rows) {
     .map(
       (r) => `
       <tr>
-        <td>${r.ticket_id}</td>
-        <td>${r.primary_category}</td>
+        <td title="${r.ticket_id}">${r.ticket_id}</td>
+        <td title="${formatCategoryLabel(r.primary_category)}">${formatCategoryLabel(r.primary_category)}</td>
         <td>${r.primary_theme}</td>
         <td><span class="pill ${sentimentPillClass(r.sentiment)}">${r.sentiment}</span></td>
         <td>${r.sentiment_score.toFixed(2)}</td>
