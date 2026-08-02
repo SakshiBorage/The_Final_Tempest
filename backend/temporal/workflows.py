@@ -20,6 +20,7 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
+    from reports import REPORT_WINDOW_DAYS
     from schemas import ClassificationResult
     from temporal import activities
 
@@ -93,3 +94,43 @@ class ClassifyBatchWorkflow:
             "analytics": analytics,
             "executive_summary": executive_summary,
         }
+
+
+@workflow.defn
+class GenerateReportWorkflow:
+    """Fired by a daily Temporal Schedule (or on-demand via
+    POST /analytics/generate-now) - computes a rolling REPORT_WINDOW_DAYS
+    analytics/summary snapshot over already-classified feedback and stores
+    it. Does no classification itself - that already happened in real time
+    via POST /classify (see ingest.py)."""
+
+    @workflow.run
+    async def run(self) -> dict:
+        # workflow.now() is Temporal's deterministic clock - using real
+        # datetime.now() here would break replay.
+        window_end = workflow.now()
+        window_start = window_end - timedelta(days=REPORT_WINDOW_DAYS)
+
+        results = await workflow.execute_activity(
+            activities.get_feedback_in_window_activity,
+            args=[window_end],
+            start_to_close_timeout=timedelta(seconds=30),
+        )
+
+        analytics = await workflow.execute_activity(
+            activities.compute_analytics_activity,
+            args=[results],
+            start_to_close_timeout=timedelta(seconds=30),
+        )
+
+        executive_summary = await workflow.execute_activity(
+            activities.generate_summary_activity,
+            args=[len(results), len(results), 0, analytics],
+            start_to_close_timeout=timedelta(seconds=30),
+        )
+
+        return await workflow.execute_activity(
+            activities.persist_report_activity,
+            args=[window_start, window_end, analytics, executive_summary],
+            start_to_close_timeout=timedelta(seconds=30),
+        )

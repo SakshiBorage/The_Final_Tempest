@@ -21,11 +21,13 @@ from temporal.activities import (
     classify_activity,
     compute_analytics_activity,
     generate_summary_activity,
+    get_feedback_in_window_activity,
     match_theme_activity,
     persist_feedback_activity,
+    persist_report_activity,
 )
 from temporal.constants import TASK_QUEUE, TEMPORAL_ADDRESS
-from temporal.workflows import ClassifyBatchWorkflow
+from temporal.workflows import ClassifyBatchWorkflow, GenerateReportWorkflow
 
 
 async def main() -> None:
@@ -34,13 +36,15 @@ async def main() -> None:
     worker = Worker(
         client,
         task_queue=TASK_QUEUE,
-        workflows=[ClassifyBatchWorkflow],
+        workflows=[ClassifyBatchWorkflow, GenerateReportWorkflow],
         activities=[
             classify_activity,
             compute_analytics_activity,
             generate_summary_activity,
             match_theme_activity,
             persist_feedback_activity,
+            get_feedback_in_window_activity,
+            persist_report_activity,
         ],
         # Our activities are synchronous (blocking OpenAI calls) - Temporal
         # needs an executor to run them in, since a sync def can't be

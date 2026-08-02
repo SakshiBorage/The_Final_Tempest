@@ -13,8 +13,8 @@ import uuid
 from temporalio.client import Client
 from temporalio.contrib.pydantic import pydantic_data_converter
 
-from temporal.constants import TASK_QUEUE, TEMPORAL_ADDRESS
-from temporal.workflows import ClassifyBatchWorkflow
+from temporal.constants import REPORT_SCHEDULE_ID, TASK_QUEUE, TEMPORAL_ADDRESS
+from temporal.workflows import ClassifyBatchWorkflow, GenerateReportWorkflow
 
 # Connecting is itself an async network call - cache it instead of
 # reconnecting on every request. A real request handler could see many
@@ -43,3 +43,31 @@ async def run_batch_workflow(tickets: list[dict], total_rows: int, skipped: int)
         id=workflow_id,
         task_queue=TASK_QUEUE,
     )
+
+
+async def run_report_workflow_now() -> dict:
+    """POST /analytics/generate-now - the same workflow the daily Schedule
+    fires, started on demand. No file/CSV involved, so this doesn't
+    reintroduce manual upload as an ingestion path."""
+    client = await get_client()
+    workflow_id = f"generate-report-manual-{uuid.uuid4()}"
+    return await client.execute_workflow(
+        GenerateReportWorkflow.run,
+        id=workflow_id,
+        task_queue=TASK_QUEUE,
+    )
+
+
+async def get_next_scheduled_run() -> str | None:
+    """Best-effort - returns None if the Schedule hasn't been set up yet
+    (see temporal/schedule.py) rather than raising."""
+    client = await get_client()
+    try:
+        handle = client.get_schedule_handle(REPORT_SCHEDULE_ID)
+        description = await handle.describe()
+    except Exception:
+        return None
+
+    if not description.info.next_action_times:
+        return None
+    return description.info.next_action_times[0].isoformat()

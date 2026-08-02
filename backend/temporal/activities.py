@@ -10,12 +10,15 @@ marks these as "registerable" for a Worker later (Checkpoint 4). Right now
 they're still plain, directly-callable Python functions.
 """
 
+from datetime import datetime
+
 from temporalio import activity
 
 from analytics import compute_analytics
 from classifier import classify_or_raise
 from db import SessionLocal
 from models import Feedback, ThemeExample
+from reports import get_feedback_in_window, save_report
 from schemas import ClassificationResult
 from summary import generate_executive_summary
 from theme_registry import resolve_theme
@@ -90,3 +93,25 @@ def generate_summary_activity(
     return generate_executive_summary(
         total_rows=total_rows, processed=processed, skipped=skipped, analytics=analytics
     )
+
+
+@activity.defn
+def get_feedback_in_window_activity(window_end: datetime) -> list[ClassificationResult]:
+    # `window_end` comes from the WORKFLOW's deterministic clock (workflow.now()),
+    # not this activity's own wall-clock time - keeps the workflow replayable.
+    with SessionLocal() as session:
+        return get_feedback_in_window(session, window_end)
+
+
+@activity.defn
+def persist_report_activity(
+    window_start: datetime, window_end: datetime, analytics: dict, executive_summary: str
+) -> dict:
+    with SessionLocal() as session:
+        report = save_report(session, window_start, window_end, analytics, executive_summary)
+        return {
+            "id": str(report.id),
+            "window_start": report.window_start,
+            "window_end": report.window_end,
+            "generated_at": report.generated_at,
+        }

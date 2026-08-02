@@ -57,7 +57,87 @@ main {
   padding: 2rem 1.5rem 4rem;
 }
 
-.upload-panel {
+.tab-nav {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-btn {
+  background: none;
+  color: var(--text-muted);
+  box-shadow: none;
+  padding: 0.7rem 1.1rem;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+}
+
+.tab-btn:not(:disabled):hover {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  transform: none;
+  box-shadow: none;
+}
+
+.tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-content[hidden] {
+  display: none;
+}
+
+.submit-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1.5rem;
+}
+
+.submit-panel h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.submit-row {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  align-items: flex-start;
+}
+
+.submit-row textarea {
+  flex: 1;
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+  min-height: 2.5rem;
+}
+
+.submit-row textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.submit-result {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.submit-result.error {
+  color: var(--negative);
+  font-weight: 600;
+}
+
+.control-panel {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -69,30 +149,35 @@ main {
   flex-wrap: wrap;
 }
 
-.file-label {
+.control-info {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  border: 1.5px dashed var(--border);
-  border-radius: var(--radius-sm);
-  padding: 0.6rem 1rem;
-  cursor: pointer;
-  background: var(--bg);
-  transition: border-color 0.15s ease;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-right: auto;
 }
 
-.file-label:hover {
-  border-color: var(--accent);
+.control-info span:first-child {
+  font-weight: 600;
 }
 
-.file-label input[type="file"] {
-  max-width: 220px;
+.text-muted {
+  color: var(--text-muted);
   font-size: 0.85rem;
 }
 
-#file-name {
-  color: var(--text-muted);
-  font-size: 0.9rem;
+#empty-state {
+  margin-top: 2rem;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3rem 1.5rem;
+}
+
+#empty-state p:first-child {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
 }
 
 button {

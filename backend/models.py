@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -31,7 +31,8 @@ class Feedback(Base):
 
     # Groups all rows from the same CSV upload - set to the Temporal
     # workflow id, which is already unique per upload (see temporal/client.py).
-    csv_batch_id: Mapped[str] = mapped_column(String, index=True)
+    # Nullable: single-item submissions via POST /classify have no batch.
+    csv_batch_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
 
     ticket_id: Mapped[str] = mapped_column(String)
     original_text: Mapped[str] = mapped_column(String)
@@ -86,4 +87,21 @@ class ThemeExample(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class WeeklyReport(Base):
+    """One stored snapshot per report generation - the dashboard reads the
+    latest row here instead of ever recomputing analytics/summary live."""
+
+    __tablename__ = "weekly_report"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    analytics_json: Mapped[dict] = mapped_column(JSON)
+    executive_summary: Mapped[str] = mapped_column(String)
+
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
     )

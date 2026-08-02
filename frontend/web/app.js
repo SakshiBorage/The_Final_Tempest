@@ -1,39 +1,52 @@
 // Vanilla JS - pure HTTP client + rendering layer.
 // No classification/aggregation logic here: every number and label comes
-// straight from the backend's /classify/csv response.
+// straight from the backend's /analytics/latest response. The dashboard
+// never uploads anything or triggers classification itself - it just reads
+// whatever the scheduled (or manually-triggered) report generation produced.
 
 const BACKEND_URL = "http://localhost:8000";
 
-const fileInput = document.getElementById("csv-file");
-const fileNameLabel = document.getElementById("file-name");
-const processBtn = document.getElementById("process-btn");
 const statusEl = document.getElementById("status");
+const emptyStateSection = document.getElementById("empty-state");
 const resultsSection = document.getElementById("results");
+const generateNowBtn = document.getElementById("generate-now-btn");
+const submitText = document.getElementById("submit-text");
+const submitBtn = document.getElementById("submit-btn");
+const submitResult = document.getElementById("submit-result");
 
 let charts = {};
 let allResults = [];
 
-fileInput.addEventListener("change", () => {
-  const file = fileInput.files[0];
-  fileNameLabel.textContent = file ? file.name : "No file chosen";
-  processBtn.disabled = !file;
+document.addEventListener("DOMContentLoaded", loadLatestReport);
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((section) => (section.hidden = true));
+
+    btn.classList.add("active");
+    document.getElementById(`tab-${btn.dataset.tab}`).hidden = false;
+
+    // Charts rendered while their tab was hidden compute a 0-size canvas -
+    // force a resize now that the container is actually visible.
+    if (btn.dataset.tab === "dashboard") {
+      Object.values(charts).forEach((chart) => chart.resize());
+    }
+  });
 });
 
-processBtn.addEventListener("click", async () => {
-  const file = fileInput.files[0];
-  if (!file) return;
+submitBtn.addEventListener("click", async () => {
+  const feedback = submitText.value.trim();
+  if (!feedback) return;
 
-  setStatus("Processing CSV...", false);
-  processBtn.disabled = true;
-  resultsSection.hidden = true;
+  submitBtn.disabled = true;
+  submitResult.hidden = true;
 
   try {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const response = await fetch(`${BACKEND_URL}/classify/csv`, {
+    const response = await fetch(`${BACKEND_URL}/classify`, {
       method: "POST",
-      body: formData,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ feedback }),
     });
 
     if (!response.ok) {
@@ -41,16 +54,66 @@ processBtn.addEventListener("click", async () => {
       throw new Error(errorBody.detail || `Request failed (${response.status})`);
     }
 
-    const data = await response.json();
-    renderResults(data);
+    const result = await response.json();
+    submitResult.hidden = false;
+    submitResult.classList.remove("error");
+    submitResult.innerHTML =
+      `Classified as <strong>${result.primary_category}</strong> / ` +
+      `<strong>${result.primary_theme}</strong> ` +
+      `(<span class="pill ${sentimentPillClass(result.sentiment)}">${result.sentiment}</span> ` +
+      `<span class="pill ${urgencyPillClass(result.urgency)}">${result.urgency}</span>) ` +
+      `- persisted, will count toward the next report.`;
+    submitText.value = "";
+  } catch (err) {
+    submitResult.hidden = false;
+    submitResult.classList.add("error");
+    submitResult.textContent = `Error: ${err.message}`;
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+generateNowBtn.addEventListener("click", async () => {
+  generateNowBtn.disabled = true;
+  setStatus("Generating report...", false);
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/analytics/generate-now`, { method: "POST" });
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      throw new Error(errorBody.detail || `Request failed (${response.status})`);
+    }
     setStatus("", false);
-    statusEl.hidden = true;
+    await loadLatestReport();
   } catch (err) {
     setStatus(`Error: ${err.message}`, true);
   } finally {
-    processBtn.disabled = false;
+    generateNowBtn.disabled = false;
   }
 });
+
+async function loadLatestReport() {
+  setStatus("Loading...", false);
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/analytics/latest`);
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      throw new Error(errorBody.detail || `Request failed (${response.status})`);
+    }
+
+    const data = await response.json();
+    setStatus("", false);
+
+    if (data.report === null) {
+      showEmptyState(data.next_run_at);
+    } else {
+      renderReport(data.report);
+    }
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, true);
+  }
+}
 
 function setStatus(message, isError) {
   statusEl.hidden = !message;
@@ -58,13 +121,26 @@ function setStatus(message, isError) {
   statusEl.classList.toggle("error", isError);
 }
 
-function renderResults(data) {
-  const { analytics } = data;
-  allResults = data.results;
+function showEmptyState(nextRunAt) {
+  resultsSection.hidden = true;
+  emptyStateSection.hidden = false;
+  document.getElementById("next-run-text").textContent = nextRunAt
+    ? `First report generates at ${new Date(nextRunAt).toLocaleString()}, or click "Generate Now".`
+    : `No schedule configured yet - click "Generate Now" to produce one.`;
+}
 
-  renderExecutiveSummary(data.executive_summary);
-  renderKpis(data, analytics);
-  renderSkipReasons(data);
+function renderReport(report) {
+  const { analytics } = report;
+  allResults = report.results;
+  emptyStateSection.hidden = true;
+
+  document.getElementById("report-window").textContent =
+    `Window: ${formatDate(report.window_start)} - ${formatDate(report.window_end)}`;
+  document.getElementById("report-generated").textContent =
+    `Generated ${formatDate(report.generated_at)}`;
+
+  renderExecutiveSummary(report.executive_summary);
+  renderKpis(allResults.length, analytics);
   renderCharts(analytics);
   renderCategoryFilter(analytics.category_distribution);
   renderTable(allResults);
@@ -72,16 +148,17 @@ function renderResults(data) {
   resultsSection.hidden = false;
 }
 
+function formatDate(iso) {
+  return new Date(iso).toLocaleString();
+}
+
 function renderExecutiveSummary(text) {
   document.getElementById("executive-summary").textContent = text;
 }
 
-function renderKpis(data, analytics) {
+function renderKpis(totalFeedback, analytics) {
   const kpis = [
-    ["Total Feedback", data.total_rows],
-    ["Processed", data.processed],
-    ["Skipped Rows", data.skipped],
-    ["Processing Success Rate", `${data.processing_success_rate.toFixed(1)}%`],
+    ["Feedback (7-day window)", totalFeedback],
     ["Positive %", `${analytics.positive_pct.toFixed(1)}%`],
     ["Negative %", `${analytics.negative_pct.toFixed(1)}%`],
     ["Avg Sentiment Score", analytics.avg_sentiment_score.toFixed(2)],
@@ -101,24 +178,6 @@ function renderKpis(data, analytics) {
         <span class="kpi-value">${value}</span>
       </div>`
     )
-    .join("");
-}
-
-function renderSkipReasons(data) {
-  const section = document.getElementById("skip-reasons-section");
-  const reasons = data.skip_reasons || {};
-  const entries = Object.entries(reasons);
-
-  if (entries.length === 0) {
-    section.hidden = true;
-    return;
-  }
-
-  section.hidden = false;
-  document.getElementById("skip-reasons-summary").textContent =
-    `Why ${data.skipped} row(s) were skipped`;
-  document.getElementById("skip-reasons-list").innerHTML = entries
-    .map(([reason, count]) => `<li>${reason.replace(/_/g, " ")}: ${count}</li>`)
     .join("");
 }
 
