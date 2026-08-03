@@ -15,13 +15,17 @@ from models import ThemeRegistry
 
 
 def find_top_matches(
-    session: Session, embedding: list[float], category: str, limit: int = 3
+    session: Session, embedding: list[float], category: str | None = None, limit: int = 3
 ) -> list[tuple[ThemeRegistry, float]]:
     distance = ThemeRegistry.embedding.cosine_distance(embedding)
 
+    filters = [ThemeRegistry.status == "active"]
+    if category is not None:
+        filters.append(ThemeRegistry.category == category)
+
     rows = (
         session.query(ThemeRegistry, distance.label("distance"))
-        .filter(ThemeRegistry.category == category, ThemeRegistry.status == "active")
+        .filter(*filters)
         .order_by(distance)
         .limit(limit)
         .all()

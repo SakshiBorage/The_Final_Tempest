@@ -40,6 +40,9 @@ Rules:
   guess an answer instead.
 - Category, sentiment, and urgency values are fixed enums - only use the exact values
   listed in each tool's parameters, never a value you make up.
+- search_by_theme returns real similarity scores with no fixed cutoff applied - if the
+  top result's score is low, say plainly that nothing closely matches rather than
+  presenting a weak result as if it were a strong one.
 - Keep answers concise and direct, written for a CX/product analyst.
 """
 
@@ -144,6 +147,70 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_by_theme",
+            "description": (
+                "Fuzzy topic search - use for 'what are people saying about X' or 'what's "
+                "the feedback on X' questions where X is a topic in plain words, not an "
+                "exact category/theme name. Searches the theme registry by meaning and "
+                "returns real ticket quotes under the closest-matching themes, with "
+                "similarity scores. Different from filter_tickets, which needs an EXACT "
+                "category/sentiment/urgency value, not a described topic. Also different "
+                "from search_by_keyword: use search_by_theme for a general topic/vibe "
+                "('what do people think about our support team'), use search_by_keyword "
+                "instead when the question names an EXACT word, phrase, flight number, or "
+                "entity that must literally appear in the text."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The topic to search for, in plain words (e.g. 'wifi problems', 'rude staff')",
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": CATEGORY_ENUM,
+                        "description": "Optional - narrow the search to one category if it's clearly implied",
+                    },
+                    "date_from": {"type": "string", "description": "ISO 8601 datetime"},
+                    "date_to": {"type": "string", "description": "ISO 8601 datetime"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_by_keyword",
+            "description": (
+                "Exact/lexical text search - use when the question names an EXACT word, "
+                "phrase, flight number, or named entity that must literally appear in the "
+                "feedback text (e.g. 'mentions flight SF204', 'tickets that say refund "
+                "policy'). Searches only the raw feedback text - category/theme/sentiment/"
+                "urgency are already exact values, filtered by the other tools, never "
+                "'searched'. Returns real tickets ranked by textual relevance (rank), NOT "
+                "a semantic similarity score - use search_by_theme instead for a general "
+                "topic/vibe question, not an exact term."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The exact word, phrase, or entity to search for",
+                    },
+                    "category": {"type": "string", "enum": CATEGORY_ENUM},
+                    "date_from": {"type": "string", "description": "ISO 8601 datetime"},
+                    "date_to": {"type": "string", "description": "ISO 8601 datetime"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 TOOL_FUNCTIONS = {
@@ -152,6 +219,8 @@ TOOL_FUNCTIONS = {
     "list_emerging_themes": tools.list_emerging_themes,
     "filter_tickets": tools.filter_tickets,
     "get_ticket_by_id": tools.get_ticket_by_id,
+    "search_by_theme": tools.search_by_theme,
+    "search_by_keyword": tools.search_by_keyword,
 }
 
 # Which argument names on each tool are datetimes and need parsing from the

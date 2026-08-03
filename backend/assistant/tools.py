@@ -15,12 +15,14 @@ logic, this just adds filtering in front of what already exists.
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from analytics import compute_analytics
+from embeddings import embed_text
 from models import Feedback, ThemeRegistry
 from reports import REPORT_WINDOW_DAYS, row_to_result
+from theme_matcher import find_top_matches
 
 
 def query_analytics(
@@ -186,3 +188,107 @@ def get_ticket_by_id(session: Session, ticket_id: str) -> dict:
         "original_text": row.original_text,
         "created_at": row.created_at.isoformat(),
     }
+
+
+def search_by_theme(
+    session: Session,
+    query: str,
+    category: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    limit_themes: int = 3,
+    limit_tickets_per_theme: int = 3,
+) -> list[dict]:
+    """Fuzzy "what are people saying about X" search. Searches the small
+    theme_registry (never per-ticket embeddings - that wouldn't scale), then
+    pulls real ticket text under each matched theme so the answer can quote
+    actual customer language. No hard-coded similarity cutoff - returns the
+    real top-N scores and lets the agent's grounding rules decide how to
+    phrase a weak match, rather than an uncalibrated threshold guess."""
+    if date_to is None:
+        date_to = datetime.now(timezone.utc)
+    if date_from is None:
+        date_from = date_to - timedelta(days=REPORT_WINDOW_DAYS)
+
+    embedding = embed_text(query)
+    matches = find_top_matches(session, embedding, category=category, limit=limit_themes)
+
+    results = []
+    for theme, score in matches:
+        rows = session.execute(
+            select(Feedback)
+            .where(
+                Feedback.theme_id == theme.id,
+                Feedback.created_at >= date_from,
+                Feedback.created_at <= date_to,
+            )
+            .order_by(Feedback.created_at.desc())
+            .limit(limit_tickets_per_theme)
+        ).scalars().all()
+
+        results.append(
+            {
+                "theme": theme.canonical_name,
+                "category": theme.category,
+                "similarity_score": round(score, 3),
+                "occurrence_count": theme.occurrence_count,
+                "sample_tickets": [
+                    {"ticket_id": row.ticket_id, "original_text": row.original_text}
+                    for row in rows
+                ],
+            }
+        )
+
+    return results
+
+
+def search_by_keyword(
+    session: Session,
+    query: str,
+    category: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    limit: int = 10,
+) -> list[dict]:
+    """Exact/lexical search via Postgres full-text search - for flight
+    numbers, named entities, exact phrases. Searches original_text only
+    (the only free-form field - category/theme/sentiment/urgency are
+    already exact values, filtered directly by the other tools, never
+    "searched"). Returns real tickets ranked by textual relevance
+    (ts_rank), not semantic similarity - a different metric from
+    search_by_theme's similarity_score."""
+    if date_to is None:
+        date_to = datetime.now(timezone.utc)
+    if date_from is None:
+        date_from = date_to - timedelta(days=REPORT_WINDOW_DAYS)
+
+    tsquery = func.websearch_to_tsquery("english", query)
+    rank = func.ts_rank(Feedback.search_vector, tsquery)
+
+    conditions = [
+        Feedback.search_vector.op("@@")(tsquery),
+        Feedback.created_at >= date_from,
+        Feedback.created_at <= date_to,
+    ]
+    if category is not None:
+        conditions.append(Feedback.category == category)
+
+    rows = session.execute(
+        select(Feedback, rank.label("rank"))
+        .where(*conditions)
+        .order_by(rank.desc())
+        .limit(limit)
+    ).all()
+
+    return [
+        {
+            "ticket_id": row.Feedback.ticket_id,
+            "category": row.Feedback.category,
+            "theme": row.Feedback.theme,
+            "sentiment": row.Feedback.sentiment,
+            "urgency": row.Feedback.urgency,
+            "original_text": row.Feedback.original_text,
+            "rank": round(row.rank, 4),
+        }
+        for row in rows
+    ]

@@ -16,7 +16,8 @@ import uuid
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Computed, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -36,6 +37,15 @@ class Feedback(Base):
 
     ticket_id: Mapped[str] = mapped_column(String)
     original_text: Mapped[str] = mapped_column(String)
+
+    # Postgres maintains this automatically from original_text on every
+    # insert/update - nothing in application code ever sets it. Backs
+    # assistant.tools.search_by_keyword's exact/lexical text search.
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', original_text)", persisted=True),
+        nullable=True,
+    )
 
     category: Mapped[str] = mapped_column(String, index=True)
     theme: Mapped[str] = mapped_column(String, index=True)
