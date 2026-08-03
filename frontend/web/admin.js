@@ -10,11 +10,87 @@ const statusEl = document.getElementById("status");
 const emptyStateSection = document.getElementById("empty-state");
 const resultsSection = document.getElementById("results");
 const generateNowBtn = document.getElementById("generate-now-btn");
+const chatMessages = document.getElementById("chat-messages");
+const chatInput = document.getElementById("chat-input");
+const chatSendBtn = document.getElementById("chat-send-btn");
 
 let charts = {};
 let allResults = [];
 
 document.addEventListener("DOMContentLoaded", loadLatestReport);
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((section) => (section.hidden = true));
+
+    btn.classList.add("active");
+    document.getElementById(`tab-${btn.dataset.tab}`).hidden = false;
+
+    // Charts rendered while their tab was hidden compute a 0-size canvas -
+    // force a resize now that the container is actually visible.
+    if (btn.dataset.tab === "dashboard") {
+      Object.values(charts).forEach((chart) => chart.resize());
+    }
+  });
+});
+
+chatSendBtn.addEventListener("click", sendChatMessage);
+chatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendChatMessage();
+});
+
+async function sendChatMessage() {
+  const question = chatInput.value.trim();
+  if (!question) return;
+
+  chatSendBtn.disabled = true;
+  chatInput.disabled = true;
+
+  appendChatMessage("user", question);
+  const botBubble = appendChatMessage("bot", "Thinking...", true);
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/assistant/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      throw new Error(errorBody.detail || `Request failed (${response.status})`);
+    }
+
+    const data = await response.json();
+    botBubble.textContent = data.answer;
+    botBubble.classList.remove("chat-bubble--loading");
+  } catch (err) {
+    botBubble.textContent = `Error: ${err.message}`;
+    botBubble.classList.remove("chat-bubble--loading");
+    botBubble.classList.add("chat-bubble--error");
+  } finally {
+    chatSendBtn.disabled = false;
+    chatInput.disabled = false;
+    chatInput.value = "";
+    chatInput.focus();
+  }
+}
+
+function appendChatMessage(role, text, loading = false) {
+  const messageEl = document.createElement("div");
+  messageEl.className = `chat-message chat-message--${role}`;
+
+  const bubbleEl = document.createElement("div");
+  bubbleEl.className = `chat-bubble${loading ? " chat-bubble--loading" : ""}`;
+  bubbleEl.textContent = text;
+
+  messageEl.appendChild(bubbleEl);
+  chatMessages.appendChild(messageEl);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  return bubbleEl;
+}
 
 generateNowBtn.addEventListener("click", async () => {
   generateNowBtn.disabled = true;

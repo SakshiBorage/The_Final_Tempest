@@ -125,6 +125,25 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_ticket_by_id",
+            "description": (
+                "Look up ONE specific ticket by its exact ticket_id - use whenever the "
+                "question names a specific ticket/ID (e.g. 'what does ticket 10 say', "
+                "'show me the original feedback for ticket 10'). None of the other tools "
+                "can look up an exact ticket_id."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ticket_id": {"type": "string"},
+                },
+                "required": ["ticket_id"],
+            },
+        },
+    },
 ]
 
 TOOL_FUNCTIONS = {
@@ -132,6 +151,7 @@ TOOL_FUNCTIONS = {
     "compare_periods": tools.compare_periods,
     "list_emerging_themes": tools.list_emerging_themes,
     "filter_tickets": tools.filter_tickets,
+    "get_ticket_by_id": tools.get_ticket_by_id,
 }
 
 # Which argument names on each tool are datetimes and need parsing from the

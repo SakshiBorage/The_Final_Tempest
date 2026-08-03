@@ -160,3 +160,29 @@ def filter_tickets(
         }
         for row in rows
     ]
+
+
+def get_ticket_by_id(session: Session, ticket_id: str) -> dict:
+    """Exact lookup for "what does ticket X say" / "show me the original
+    feedback for ticket 10" - none of the other tools can answer this, since
+    they only filter by category/sentiment/urgency/date, never by the exact
+    ticket_id itself."""
+    row = session.execute(
+        select(Feedback).where(Feedback.ticket_id == ticket_id)
+    ).scalars().first()
+
+    if row is None:
+        return {"found": False, "ticket_id": ticket_id}
+
+    return {
+        "found": True,
+        "ticket_id": row.ticket_id,
+        "category": row.category,
+        "theme": row.theme,
+        "sentiment": row.sentiment,
+        "sentiment_score": row.sentiment_score,
+        "urgency": row.urgency,
+        "actionable": row.actionable,
+        "original_text": row.original_text,
+        "created_at": row.created_at.isoformat(),
+    }
