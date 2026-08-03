@@ -11,6 +11,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from assistant.agent import ask as ask_assistant
 from csv_pipeline import CsvValidationError, parse_and_classify
 from db import SessionLocal
 from ingest import classify_and_persist
@@ -34,6 +35,10 @@ app.add_middleware(
 class ClassifyRequest(BaseModel):
     feedback: str
     ticket_id: str | None = None
+
+
+class AskRequest(BaseModel):
+    question: str
 
 
 @app.get("/health")
@@ -88,3 +93,13 @@ async def latest_report() -> dict:
             "results": results,
         }
     }
+
+
+@app.post("/assistant/ask")
+def assistant_ask(request: AskRequest) -> dict:
+    # Synchronous, single request/response - same style as POST /classify.
+    # Single-turn only: no conversation memory across separate calls (see
+    # project notes) - each call starts the agent loop from a clean slate.
+    with SessionLocal() as session:
+        answer = ask_assistant(session, request.question)
+    return {"answer": answer}

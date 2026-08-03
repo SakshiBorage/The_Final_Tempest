@@ -15,6 +15,19 @@ from schemas import ClassificationResult
 REPORT_WINDOW_DAYS = 7
 
 
+def row_to_result(row: Feedback) -> ClassificationResult:
+    return ClassificationResult(
+        ticket_id=row.ticket_id,
+        primary_category=row.category,
+        primary_theme=row.theme,
+        sentiment=row.sentiment,
+        sentiment_score=row.sentiment_score,
+        urgency=row.urgency,
+        actionable=row.actionable,
+        additional_issues=[],  # not persisted per-row today - headline metrics only
+    )
+
+
 def get_feedback_between(
     session: Session, window_start: datetime, window_end: datetime
 ) -> list[ClassificationResult]:
@@ -24,19 +37,7 @@ def get_feedback_between(
         )
     ).scalars().all()
 
-    return [
-        ClassificationResult(
-            ticket_id=row.ticket_id,
-            primary_category=row.category,
-            primary_theme=row.theme,
-            sentiment=row.sentiment,
-            sentiment_score=row.sentiment_score,
-            urgency=row.urgency,
-            actionable=row.actionable,
-            additional_issues=[],  # not persisted per-row today - headline metrics only
-        )
-        for row in rows
-    ]
+    return [row_to_result(row) for row in rows]
 
 
 def get_feedback_in_window(session: Session, now: datetime) -> list[ClassificationResult]:

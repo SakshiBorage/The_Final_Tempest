@@ -1,0 +1,162 @@
+"""
+Tools for the Analyst Assistant Bot - plain, directly-callable Python
+functions. No LLM/agent code here at all: each function takes real
+arguments, runs a real DB query, and returns a real result. The
+tool-calling agent (agent.py, built in a later step) is just what decides
+WHEN to call these and WITH WHAT arguments - it never runs this logic
+itself.
+
+query_analytics is the first tool: filters feedback by the given
+attributes (defaulting to the current rolling 7-day window if no dates are
+given, same window the dashboard uses) and runs the EXISTING
+analytics.compute_analytics() over the matched set - no new aggregation
+logic, this just adds filtering in front of what already exists.
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from analytics import compute_analytics
+from models import Feedback, ThemeRegistry
+from reports import REPORT_WINDOW_DAYS, row_to_result
+
+
+def query_analytics(
+    session: Session,
+    category: str | None = None,
+    sentiment: str | None = None,
+    urgency: str | None = None,
+    actionable: bool | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> dict:
+    if date_to is None:
+        date_to = datetime.now(timezone.utc)
+    if date_from is None:
+        date_from = date_to - timedelta(days=REPORT_WINDOW_DAYS)
+
+    conditions = [Feedback.created_at >= date_from, Feedback.created_at <= date_to]
+    if category is not None:
+        conditions.append(Feedback.category == category)
+    if sentiment is not None:
+        conditions.append(Feedback.sentiment == sentiment)
+    if urgency is not None:
+        conditions.append(Feedback.urgency == urgency)
+    if actionable is not None:
+        conditions.append(Feedback.actionable == actionable)
+
+    rows = session.execute(select(Feedback).where(*conditions)).scalars().all()
+    results = [row_to_result(row) for row in rows]
+
+    return compute_analytics(results)
+
+
+def compare_periods(session: Session, period_days: int = 7) -> dict:
+    """Compares the last `period_days` days against the `period_days` before
+    that - e.g. period_days=7 answers "compare this week to last week".
+    Both windows are computed fresh (not read from stored weekly_report
+    snapshots), so this stays correct for whatever period is actually asked
+    about rather than only whatever the daily schedule happened to store."""
+    now = datetime.now(timezone.utc)
+    recent_start = now - timedelta(days=period_days)
+    previous_start = now - timedelta(days=2 * period_days)
+
+    recent_rows = session.execute(
+        select(Feedback).where(Feedback.created_at >= recent_start, Feedback.created_at <= now)
+    ).scalars().all()
+    previous_rows = session.execute(
+        select(Feedback).where(
+            Feedback.created_at >= previous_start, Feedback.created_at < recent_start
+        )
+    ).scalars().all()
+
+    return {
+        "recent_period": {
+            "start": recent_start.isoformat(),
+            "end": now.isoformat(),
+            "analytics": compute_analytics([row_to_result(r) for r in recent_rows]),
+        },
+        "previous_period": {
+            "start": previous_start.isoformat(),
+            "end": recent_start.isoformat(),
+            "analytics": compute_analytics([row_to_result(r) for r in previous_rows]),
+        },
+    }
+
+
+def list_emerging_themes(
+    session: Session,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> list[dict]:
+    """Themes actually CREATED (first seen) in the window, ordered by how
+    often they've occurred - answers "what's new/unusual" honestly, since
+    it's reading theme_registry.created_at rather than guessing."""
+    if date_to is None:
+        date_to = datetime.now(timezone.utc)
+    if date_from is None:
+        date_from = date_to - timedelta(days=REPORT_WINDOW_DAYS)
+
+    rows = session.execute(
+        select(ThemeRegistry)
+        .where(ThemeRegistry.created_at >= date_from, ThemeRegistry.created_at <= date_to)
+        .order_by(ThemeRegistry.occurrence_count.desc())
+    ).scalars().all()
+
+    return [
+        {
+            "category": row.category,
+            "theme": row.canonical_name,
+            "occurrence_count": row.occurrence_count,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+    ]
+
+
+def filter_tickets(
+    session: Session,
+    category: str | None = None,
+    sentiment: str | None = None,
+    urgency: str | None = None,
+    actionable: bool | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    limit: int = 20,
+) -> list[dict]:
+    """Direct filtered ticket list - "show me all X tickets" - capped at
+    `limit` so a broad question can't return an unbounded response."""
+    if date_to is None:
+        date_to = datetime.now(timezone.utc)
+    if date_from is None:
+        date_from = date_to - timedelta(days=REPORT_WINDOW_DAYS)
+
+    conditions = [Feedback.created_at >= date_from, Feedback.created_at <= date_to]
+    if category is not None:
+        conditions.append(Feedback.category == category)
+    if sentiment is not None:
+        conditions.append(Feedback.sentiment == sentiment)
+    if urgency is not None:
+        conditions.append(Feedback.urgency == urgency)
+    if actionable is not None:
+        conditions.append(Feedback.actionable == actionable)
+
+    rows = session.execute(
+        select(Feedback).where(*conditions).order_by(Feedback.created_at.desc()).limit(limit)
+    ).scalars().all()
+
+    return [
+        {
+            "ticket_id": row.ticket_id,
+            "category": row.category,
+            "theme": row.theme,
+            "sentiment": row.sentiment,
+            "urgency": row.urgency,
+            "actionable": row.actionable,
+            "original_text": row.original_text,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+    ]
