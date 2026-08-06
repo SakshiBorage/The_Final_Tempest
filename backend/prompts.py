@@ -38,6 +38,32 @@ Category boundary rules (these categories are the easiest to confuse - follow ex
 - Safety Incident vs Flight Disruption: any element of physical harm, medical emergency,
   or security threat routes to "safety_incident" - even if the customer describes it
   calmly. Urgency is based on impact, not on how angry or calm the wording is.
+
+General principle when several issues are mentioned: the primary category is the ROOT
+CAUSE - the reason the customer contacted the airline in the first place - never a
+downstream consequence of it. Example: lost baggage that also leads to a compensation
+request is still primary_category "baggage", not "refunds_compensation" - the money
+request only exists because of the baggage problem.
+"""
+
+URGENCY_RUBRIC = """
+Urgency rubric - judge by CUSTOMER IMPACT, not by how upset the wording sounds:
+- High: physical harm, medical emergency, security threat, discrimination, fraud/phishing
+  targeting the customer, a passenger stranded/without accommodation, or major financial
+  loss.
+- Medium: a delayed (not cancelled/injurious) flight, delayed or damaged baggage, an
+  unresolved billing/refund issue, a booking error, or repeated unresolved support
+  contact.
+- Low: compliments, general suggestions, informational questions, or an issue the
+  customer says is already resolved.
+Assign urgency using ONLY the criteria above, regardless of how many other items you are
+classifying in this request - do not let a calmer or lower-impact item nearby change how
+you rate a different item's urgency.
+"""
+
+SENTIMENT_SCORE_NOTES = """
+Sentiment score must be exactly one of these values (pick the closest match to the real
+situation - do not use any other number): 0.9, 0.6, 0.3, 0.0, -0.3, -0.6, -0.9.
 """
 
 OUT_OF_SCOPE_NOTES = """
@@ -69,7 +95,7 @@ FEW_SHOT_EXAMPLES = [
             "primary_category": "baggage",
             "primary_theme": "Lost Baggage",
             "sentiment": "Negative",
-            "sentiment_score": -0.8,
+            "sentiment_score": -0.9,
             "urgency": "High",
             "actionable": True,
             "additional_issues": [
@@ -100,7 +126,7 @@ FEW_SHOT_EXAMPLES = [
             "primary_category": "payments_billing",
             "primary_theme": "Duplicate Charge",
             "sentiment": "Negative",
-            "sentiment_score": -0.7,
+            "sentiment_score": -0.6,
             "urgency": "High",
             "actionable": True,
             "additional_issues": [
@@ -178,6 +204,8 @@ the surface tone of the words.
 {boundary_notes}
 {out_of_scope_notes}
 {theme_notes}
+{urgency_rubric}
+{sentiment_score_notes}
 Categories (pick exactly one - never invent a category):
 {categories}
 
@@ -190,7 +218,7 @@ exact shape:
   "primary_category": "<one of the categories above>",
   "primary_theme": "<a concise 3-6 word noun phrase - see theme extraction rules above>",
   "sentiment": "Positive" | "Neutral" | "Negative",
-  "sentiment_score": <float from -1.0 to 1.0, sign-consistent with sentiment>,
+  "sentiment_score": <one of: 0.9, 0.6, 0.3, 0.0, -0.3, -0.6, -0.9 - sign-consistent with sentiment>,
   "urgency": "Low" | "Medium" | "High",
   "actionable": true | false,
   "additional_issues": [
@@ -209,9 +237,95 @@ def build_classification_prompt(feedback: str) -> str:
         boundary_notes=CATEGORY_BOUNDARY_NOTES,
         out_of_scope_notes=OUT_OF_SCOPE_NOTES,
         theme_notes=THEME_EXTRACTION_NOTES,
+        urgency_rubric=URGENCY_RUBRIC,
+        sentiment_score_notes=SENTIMENT_SCORE_NOTES,
         categories=CATEGORY_LIST_TEXT,
         examples=FEW_SHOT_TEXT,
         feedback=feedback,
+    )
+
+
+# Same grounding rules as CLASSIFICATION_PROMPT (boundary notes, out-of-scope
+# handling, theme extraction rules, few-shot examples) - only the input/output
+# framing changes: several feedback items in, a JSON ARRAY out. Each output
+# object carries its OWN ticket_id, so the caller can reassemble results by
+# matching on ticket_id rather than trusting the model's output order - the
+# key mitigation against LLM batching's reordering/mixing-up risk.
+BATCH_ARRAY_EXAMPLE = """
+Feedback items:
+[1] ticket_id="ex-1": "My flight was cancelled last minute and I was not offered any hotel."
+[2] ticket_id="ex-2": "Thanks for the smooth boarding process, it was quick and easy."
+Output: [
+  {"ticket_id": "ex-1", "primary_category": "flight_disruption", "primary_theme": "Flight Cancellation", "sentiment": "Negative", "sentiment_score": -0.6, "urgency": "High", "actionable": true, "additional_issues": []},
+  {"ticket_id": "ex-2", "primary_category": "feedback_complaints", "primary_theme": "Positive Experience", "sentiment": "Positive", "sentiment_score": 0.6, "urgency": "Low", "actionable": false, "additional_issues": []}
+]"""
+
+BATCH_INDEPENDENCE_NOTE = """
+Judging items alongside each other must NOT change how severe any single item is rated:
+score sentiment, sentiment_score, and especially urgency exactly as you would if this
+item were the ONLY feedback you had been given. A high-urgency item stays high-urgency
+even if every other item in this batch is calm or low-impact by comparison.
+"""
+
+BATCH_CLASSIFICATION_PROMPT = """You are classifying MULTIPLE pieces of airline customer
+feedback in one pass. Classify each item independently - do not let one item's content
+influence another's classification.
+
+Note: feedback text may be sarcastic (e.g. praising words used to describe a bad
+experience) - judge sentiment and urgency from the real situation described, not just
+the surface tone of the words.
+{boundary_notes}
+{out_of_scope_notes}
+{theme_notes}
+{urgency_rubric}
+{sentiment_score_notes}
+{independence_note}
+Categories (pick exactly one per item - never invent a category):
+{categories}
+
+Single-item examples (classification rules):
+{examples}
+
+Batch output format example (shows the array shape - not a classification example):
+{batch_example}
+
+Now classify every item below. Return ONLY a valid JSON array, no markdown, no extra
+text, with exactly {count} objects - one per feedback item, each in this exact shape:
+{{
+  "ticket_id": "<must exactly match the item's ticket_id below>",
+  "primary_category": "<one of the categories above>",
+  "primary_theme": "<a concise 3-6 word noun phrase - see theme extraction rules above>",
+  "sentiment": "Positive" | "Neutral" | "Negative",
+  "sentiment_score": <one of: 0.9, 0.6, 0.3, 0.0, -0.3, -0.6, -0.9 - sign-consistent with sentiment>,
+  "urgency": "Low" | "Medium" | "High",
+  "actionable": true | false,
+  "additional_issues": [
+    {{"category": "<category>", "theme": "<noun phrase>", "urgency": "Low" | "Medium" | "High"}}
+  ]
+}}
+
+Feedback items:
+{items}
+"""
+
+
+def build_batch_classification_prompt(items: list[dict]) -> str:
+    items_text = "\n".join(
+        f'[{i}] ticket_id="{item["ticket_id"]}": "{item["feedback"]}"'
+        for i, item in enumerate(items, start=1)
+    )
+    return BATCH_CLASSIFICATION_PROMPT.format(
+        boundary_notes=CATEGORY_BOUNDARY_NOTES,
+        out_of_scope_notes=OUT_OF_SCOPE_NOTES,
+        theme_notes=THEME_EXTRACTION_NOTES,
+        urgency_rubric=URGENCY_RUBRIC,
+        sentiment_score_notes=SENTIMENT_SCORE_NOTES,
+        independence_note=BATCH_INDEPENDENCE_NOTE,
+        categories=CATEGORY_LIST_TEXT,
+        examples=FEW_SHOT_TEXT,
+        batch_example=BATCH_ARRAY_EXAMPLE,
+        count=len(items),
+        items=items_text,
     )
 
 

@@ -9,20 +9,32 @@ but we're only using them for their function/type REFERENCES here, not
 executing their bodies inside the workflow" - it's what lets a workflow file
 safely reference activity functions.
 
-ClassifyBatchWorkflow processes tickets ONE AT A TIME, IN ORDER - a plain
-sequential loop, same behavior as today's Python for-loop. No child
-workflows, no concurrency - that's deliberately out of scope for this pass.
+ClassifyBatchWorkflow's CLASSIFICATION step is batched (several tickets per
+LLM call, via classify_batch_activity) and run in concurrent "waves" (several
+batch calls in flight at once, via asyncio.gather over workflow.execute_activity
+futures - Temporal's documented, deterministic/replayable way to run
+activities concurrently from workflow code). Theme matching and persistence
+stay sequential, per-ticket, after classification completes - resolve_theme
+reads-then-writes theme_registry, and running it concurrently risks a
+duplicate-theme race condition for tickets resolving to the same new theme,
+which is a separate concern not solved here.
 """
 
+import asyncio
 from datetime import timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
+    from config import BATCH_CONCURRENCY, BATCH_SIZE
     from reports import REPORT_WINDOW_DAYS
     from schemas import ClassificationResult
     from temporal import activities
+
+
+def _chunk(items: list, size: int) -> list[list]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
 
 
 @workflow.defn
@@ -32,12 +44,18 @@ class ClassifyBatchWorkflow:
         results: list[ClassificationResult] = []
         csv_batch_id = workflow.info().workflow_id  # already unique per upload
 
-        for ticket in tickets:  # SEQUENTIAL - one at a time, in order
-            try:
-                result = await workflow.execute_activity(
-                    activities.classify_activity,
-                    args=[ticket["ticket_id"], ticket["feedback"]],
-                    start_to_close_timeout=timedelta(seconds=30),
+        # Classification: batched (BATCH_SIZE tickets per LLM call) + waves of
+        # BATCH_CONCURRENCY batch calls in flight at once. A failed/malformed
+        # batch falls back for its whole batch, not just one ticket - the
+        # cost of batching, bounded by keeping BATCH_SIZE small.
+        batches = _chunk(tickets, BATCH_SIZE)
+        for wave_start in range(0, len(batches), BATCH_CONCURRENCY):
+            wave = batches[wave_start : wave_start + BATCH_CONCURRENCY]
+            futures = [
+                workflow.execute_activity(
+                    activities.classify_batch_activity,
+                    args=[batch],
+                    start_to_close_timeout=timedelta(seconds=60),
                     retry_policy=RetryPolicy(
                         maximum_attempts=3,
                         initial_interval=timedelta(seconds=1),
@@ -48,17 +66,22 @@ class ClassifyBatchWorkflow:
                         non_retryable_error_types=["AuthenticationError"],
                     ),
                 )
-            except Exception as e:
-                # Retries (if any applied) are exhausted, or the failure was
-                # non-retryable. Same safe shape classifier.py's classify()
-                # would have returned - just decided here instead, after
-                # Temporal actually tried to recover the transient case.
-                workflow.logger.warning(
-                    f"ticket {ticket['ticket_id']} classification failed: {e}"
-                )
-                result = ClassificationResult.fallback(ticket["ticket_id"])
-            results.append(result)
+                for batch in wave
+            ]
+            outcomes = await asyncio.gather(*futures, return_exceptions=True)
+            for batch, outcome in zip(wave, outcomes):
+                if isinstance(outcome, BaseException):
+                    workflow.logger.warning(
+                        f"batch classification failed for tickets "
+                        f"{[t['ticket_id'] for t in batch]}: {outcome}"
+                    )
+                    results.extend(ClassificationResult.fallback(t["ticket_id"]) for t in batch)
+                else:
+                    results.extend(outcome)
 
+        # Theme matching + persistence: sequential, per-ticket, unchanged -
+        # see module docstring for why this isn't also parallelized.
+        for ticket, result in zip(tickets, results):
             match = await workflow.execute_activity(
                 activities.match_theme_activity,
                 args=[result.primary_category, result.primary_theme],

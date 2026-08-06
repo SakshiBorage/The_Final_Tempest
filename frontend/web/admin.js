@@ -1,8 +1,10 @@
 // Admin dashboard - pure HTTP client + rendering layer. No classification/
 // aggregation logic here: every number and label comes straight from the
-// backend's /analytics/latest response. Never uploads anything or triggers
-// classification itself - it just reads whatever the scheduled (or
-// manually-triggered) report generation produced.
+// backend. The weekly report section reads whatever the scheduled (or
+// manually-triggered) report generation produced (/analytics/latest); the
+// batch upload section reads the direct response of a CSV upload
+// (/classify/csv) - the two are rendered into separate DOM sections so a
+// one-off batch's numbers are never confused with the real rolling report.
 
 const BACKEND_URL = "http://localhost:8000";
 
@@ -13,9 +15,19 @@ const generateNowBtn = document.getElementById("generate-now-btn");
 const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
 const chatSendBtn = document.getElementById("chat-send-btn");
+const batchStatusEl = document.getElementById("batch-status");
+const csvFileInput = document.getElementById("csv-file-input");
+const csvFileName = document.getElementById("csv-file-name");
+const csvUploadBtn = document.getElementById("csv-upload-btn");
+const batchResultsSection = document.getElementById("batch-results");
+
+csvFileInput.addEventListener("change", () => {
+  csvFileName.textContent = csvFileInput.files[0]?.name || "Choose CSV file...";
+});
 
 let charts = {};
 let allResults = [];
+let allBatchResults = [];
 
 document.addEventListener("DOMContentLoaded", loadLatestReport);
 
@@ -111,6 +123,54 @@ generateNowBtn.addEventListener("click", async () => {
   }
 });
 
+csvUploadBtn.addEventListener("click", async () => {
+  const file = csvFileInput.files[0];
+  if (!file) {
+    setBatchStatus("Choose a CSV file first.", true);
+    return;
+  }
+
+  csvUploadBtn.disabled = true;
+  setBatchStatus("Uploading and classifying - this can take a while for larger files...", false);
+
+  const formData = new FormData();
+  formData.append("file", file); // field name must match UploadFile param name in main.py
+
+  try {
+    // No Content-Type header set manually - the browser sets the correct
+    // multipart/form-data boundary automatically for FormData bodies.
+    const response = await fetch(`${BACKEND_URL}/classify/csv`, { method: "POST", body: formData });
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      throw new Error(errorBody.detail || `Request failed (${response.status})`);
+    }
+    setBatchStatus("", false);
+    renderBatchResults(await response.json());
+  } catch (err) {
+    setBatchStatus(`Error: ${err.message}`, true);
+  } finally {
+    csvUploadBtn.disabled = false;
+  }
+});
+
+function renderBatchResults(data) {
+  allBatchResults = data.results;
+
+  document.getElementById("batch-stats").textContent =
+    `${data.processed}/${data.total_rows} processed (${data.processing_success_rate.toFixed(1)}%)` +
+    (data.skipped ? `, ${data.skipped} skipped` : "");
+
+  renderExecutiveSummary(data.executive_summary, "batch-executive-summary");
+  renderKpis(allBatchResults.length, data.analytics, "batch-kpi-grid");
+  renderCategoryFilter(data.analytics.category_distribution, allBatchResults, "batch-category-filter", "batch-results-tbody");
+  renderTable(allBatchResults, "batch-results-tbody");
+
+  // Same Safari chart-sizing fix as renderReport(): unhide BEFORE creating
+  // charts, never after.
+  batchResultsSection.hidden = false;
+  renderCharts(data.analytics, "batch-chart");
+}
+
 async function loadLatestReport() {
   setStatus("Loading...", false);
 
@@ -134,10 +194,14 @@ async function loadLatestReport() {
   }
 }
 
-function setStatus(message, isError) {
-  statusEl.hidden = !message;
-  statusEl.textContent = message;
-  statusEl.classList.toggle("error", isError);
+function setStatus(message, isError, el = statusEl) {
+  el.hidden = !message;
+  el.textContent = message;
+  el.classList.toggle("error", isError);
+}
+
+function setBatchStatus(message, isError) {
+  setStatus(message, isError, batchStatusEl);
 }
 
 function showEmptyState(nextRunAt) {
@@ -160,7 +224,7 @@ function renderReport(report) {
 
   renderExecutiveSummary(report.executive_summary);
   renderKpis(allResults.length, analytics);
-  renderCategoryFilter(analytics.category_distribution);
+  renderCategoryFilter(analytics.category_distribution, allResults);
   renderTable(allResults);
 
   // Charts must be created AFTER the container is visible, not before -
@@ -177,30 +241,30 @@ function formatDate(iso) {
   return new Date(iso).toLocaleString();
 }
 
-function renderExecutiveSummary(text) {
-  document.getElementById("executive-summary").textContent = text;
+function renderExecutiveSummary(text, elementId = "executive-summary") {
+  document.getElementById(elementId).textContent = text;
 }
 
-function renderKpis(totalFeedback, analytics) {
+function renderKpis(totalFeedback, analytics, gridId = "kpi-grid") {
   const kpis = [
-    ["Feedback (7-day window)", totalFeedback],
-    ["Positive %", `${analytics.positive_pct.toFixed(1)}%`],
-    ["Negative %", `${analytics.negative_pct.toFixed(1)}%`],
-    ["Avg Sentiment Score", analytics.avg_sentiment_score.toFixed(2)],
-    ["High Urgency", analytics.high_urgency_count],
-    ["Actionable", analytics.actionable_count],
-    ["Top Category", analytics.top_category ? formatCategoryLabel(analytics.top_category) : "-"],
-    ["Top Theme (overall)", analytics.top_theme || "-"],
-    ["Top Theme (in Top Category)", analytics.top_theme_in_top_category || "-"],
+    ["Total Feedback", totalFeedback, ""],
+    ["Positive %", `${analytics.positive_pct.toFixed(1)}%`, "positive"],
+    ["Negative %", `${analytics.negative_pct.toFixed(1)}%`, "negative"],
+    ["Avg Sentiment Score", analytics.avg_sentiment_score.toFixed(2), ""],
+    ["High Urgency", analytics.high_urgency_count, analytics.high_urgency_count > 0 ? "negative" : ""],
+    ["Actionable", analytics.actionable_count, ""],
+    ["Top Category", analytics.top_category ? formatCategoryLabel(analytics.top_category) : "-", ""],
+    ["Top Theme (overall)", analytics.top_theme || "-", ""],
+    ["Top Theme (in Top Category)", analytics.top_theme_in_top_category || "-", ""],
   ];
 
-  const grid = document.getElementById("kpi-grid");
+  const grid = document.getElementById(gridId);
   grid.innerHTML = kpis
     .map(
-      ([label, value]) => `
+      ([label, value, tone]) => `
       <div class="kpi-card">
         <span class="kpi-label">${label}</span>
-        <span class="kpi-value">${value}</span>
+        <span class="kpi-value${tone ? ` kpi-value--${tone}` : ""}">${value}</span>
       </div>`
     )
     .join("");
@@ -210,22 +274,37 @@ const SENTIMENT_COLORS = { Positive: "#17974a", Neutral: "#8a8f9c", Negative: "#
 const URGENCY_COLORS = { Low: "#2f9e52", Medium: "#dd9d2b", High: "#dc3d3d" };
 const DEFAULT_COLOR = "#0b2545";
 
-function renderCharts(analytics) {
-  renderBarChart("chart-category", analytics.category_distribution, null, formatCategoryLabel);
-  renderBarChart("chart-sentiment", analytics.sentiment_distribution, SENTIMENT_COLORS);
-  renderBarChart("chart-urgency", analytics.urgency_distribution, URGENCY_COLORS);
-  renderBarChart("chart-urgency-rollup", analytics.urgency_rollup_distribution, URGENCY_COLORS);
-  renderBarChart("chart-theme", analytics.theme_distribution);
+// Charts render the top N entries only - an open-ended distribution (theme,
+// especially, since themes are discovered dynamically and can grow to
+// dozens over time) becomes an unreadable wall of bars past this point. The
+// underlying data (table, filters, KPIs) is never truncated - only the chart.
+const MAX_CHART_ITEMS = 8;
+
+function renderCharts(analytics, idPrefix = "chart") {
+  renderBarChart(`${idPrefix}-category`, analytics.category_distribution, formatCategoryLabel);
+  renderDoughnutChart(`${idPrefix}-sentiment`, analytics.sentiment_distribution, SENTIMENT_COLORS);
+  renderUrgencyComparisonChart(
+    `${idPrefix}-urgency-comparison`,
+    analytics.urgency_distribution,
+    analytics.urgency_rollup_distribution
+  );
+  renderBarChart(`${idPrefix}-theme`, analytics.theme_distribution);
 }
 
-function renderBarChart(canvasId, distribution, colorMap, labelFormatter) {
+// Sorts largest-first and keeps only the top MAX_CHART_ITEMS - defensive
+// even though the backend already returns distributions pre-sorted, so the
+// chart is never at the mercy of a future ordering change upstream.
+function topEntries(distribution) {
+  return Object.entries(distribution)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_CHART_ITEMS);
+}
+
+function renderBarChart(canvasId, distribution, labelFormatter) {
   const ctx = document.getElementById(canvasId);
-  const rawLabels = Object.keys(distribution);
-  const values = Object.values(distribution);
-  // colorMap lookups (sentiment/urgency) key on the raw value - only the
-  // displayed labels get formatted, never the color lookup.
-  const colors = colorMap ? rawLabels.map((l) => colorMap[l] || DEFAULT_COLOR) : DEFAULT_COLOR;
-  const labels = labelFormatter ? rawLabels.map(labelFormatter) : rawLabels;
+  const entries = topEntries(distribution);
+  const labels = labelFormatter ? entries.map(([l]) => labelFormatter(l)) : entries.map(([l]) => l);
+  const values = entries.map(([, v]) => v);
 
   if (charts[canvasId]) {
     charts[canvasId].destroy();
@@ -237,15 +316,19 @@ function renderBarChart(canvasId, distribution, colorMap, labelFormatter) {
       labels,
       datasets: [
         {
-          label: "Count",
+          label: "Tickets",
           data: values,
-          backgroundColor: colors,
+          backgroundColor: DEFAULT_COLOR,
           borderRadius: 6,
-          maxBarThickness: 48,
+          maxBarThickness: 28,
         },
       ],
     },
     options: {
+      // Horizontal bars - text labels (category names, theme phrases) read
+      // left-to-right without truncation/rotation, unlike a vertical bar
+      // chart's x-axis labels.
+      indexAxis: "y",
       // Fills the fixed-height .chart-container from CSS instead of each
       // chart picking its own aspect ratio - keeps every card the same height.
       responsive: true,
@@ -260,14 +343,128 @@ function renderBarChart(canvasId, distribution, colorMap, labelFormatter) {
       },
       scales: {
         x: {
+          beginAtZero: true,
+          ticks: { precision: 0, font: { family: "Inter, sans-serif", size: 11 } },
+          grid: { color: "#eef0f6" },
+        },
+        y: {
+          grid: { display: false },
+          ticks: { font: { family: "Inter, sans-serif", size: 11 } },
+        },
+      },
+    },
+  });
+}
+
+// Puts "primary issue" urgency and "including secondary issues" urgency
+// side by side per level (Low/Medium/High) in one chart, instead of two
+// separate near-identical-looking pie/doughnut charts - the actual insight
+// (how much urgency was hiding in secondary issues) is only visible when
+// the two numbers sit right next to each other for direct comparison.
+function renderUrgencyComparisonChart(canvasId, primaryDist, rollupDist) {
+  const ctx = document.getElementById(canvasId);
+  const levels = ["Low", "Medium", "High"];
+
+  if (charts[canvasId]) {
+    charts[canvasId].destroy();
+  }
+
+  charts[canvasId] = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: levels,
+      datasets: [
+        {
+          label: "Primary issue only",
+          data: levels.map((l) => primaryDist[l] || 0),
+          backgroundColor: levels.map((l) => URGENCY_COLORS[l]),
+          borderRadius: 6,
+          maxBarThickness: 40,
+        },
+        {
+          label: "Including secondary issues",
+          data: levels.map((l) => rollupDist[l] || 0),
+          backgroundColor: levels.map((l) => `${URGENCY_COLORS[l]}66`), // same hue, lighter
+          borderRadius: 6,
+          maxBarThickness: 40,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { font: { family: "Inter, sans-serif", size: 11 } },
+        },
+        tooltip: {
+          backgroundColor: "#191c26",
+          padding: 10,
+          cornerRadius: 6,
+        },
+      },
+      scales: {
+        x: {
           grid: { display: false },
           ticks: { font: { family: "Inter, sans-serif", size: 11 } },
         },
         y: {
-          title: { display: true, text: "Number of tickets", font: { size: 11 } },
           beginAtZero: true,
           ticks: { precision: 0, font: { family: "Inter, sans-serif", size: 11 } },
           grid: { color: "#eef0f6" },
+        },
+      },
+    },
+  });
+}
+
+// Small, fixed-cardinality distributions (sentiment: 3 buckets, urgency: 3
+// buckets) read as proportions more clearly in a doughnut than a bar chart -
+// bars stay reserved for open-ended distributions (category, theme) where
+// there can be many labels and comparing bar height is more natural.
+function renderDoughnutChart(canvasId, distribution, colorMap) {
+  const ctx = document.getElementById(canvasId);
+  const labels = Object.keys(distribution);
+  const values = Object.values(distribution);
+  const colors = labels.map((l) => colorMap[l] || DEFAULT_COLOR);
+
+  if (charts[canvasId]) {
+    charts[canvasId].destroy();
+  }
+
+  charts[canvasId] = new Chart(ctx, {
+    type: "doughnut",
+    data: {
+      labels,
+      datasets: [
+        {
+          data: values,
+          backgroundColor: colors,
+          borderWidth: 2,
+          borderColor: "#ffffff",
+          hoverOffset: 6,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "62%",
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: {
+            usePointStyle: true,
+            pointStyle: "circle",
+            padding: 14,
+            font: { family: "Inter, sans-serif", size: 11 },
+          },
+        },
+        tooltip: {
+          backgroundColor: "#191c26",
+          padding: 10,
+          cornerRadius: 6,
         },
       },
     },
@@ -284,8 +481,8 @@ function formatCategoryLabel(category) {
     .join(" ");
 }
 
-function renderCategoryFilter(categoryDistribution) {
-  const select = document.getElementById("category-filter");
+function renderCategoryFilter(categoryDistribution, resultsData, selectId = "category-filter", tbodyId = "results-tbody") {
+  const select = document.getElementById(selectId);
   const options = Object.keys(categoryDistribution)
     .sort()
     .map((category) => `<option value="${category}">${formatCategoryLabel(category)}</option>`)
@@ -294,8 +491,8 @@ function renderCategoryFilter(categoryDistribution) {
 
   select.onchange = () => {
     const selected = select.value;
-    const filtered = selected ? allResults.filter((r) => r.primary_category === selected) : allResults;
-    renderTable(filtered);
+    const filtered = selected ? resultsData.filter((r) => r.primary_category === selected) : resultsData;
+    renderTable(filtered, tbodyId);
   };
 }
 
@@ -309,8 +506,8 @@ function urgencyPillClass(urgency) {
   return { High: "pill--high", Medium: "pill--medium", Low: "pill--low" }[urgency] || "";
 }
 
-function renderTable(rows) {
-  const tbody = document.getElementById("results-tbody");
+function renderTable(rows, tbodyId = "results-tbody") {
+  const tbody = document.getElementById(tbodyId);
   tbody.innerHTML = rows
     .map(
       (r) => `

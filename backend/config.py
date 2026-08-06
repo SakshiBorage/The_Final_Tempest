@@ -27,3 +27,11 @@ DATABASE_URL = os.environ.get(
 # converge paraphrases of the same complaint into one theme - re-run that
 # test file after adding new paraphrase examples if this ever needs revisiting.
 MATCH_THRESHOLD = float(os.environ.get("MATCH_THRESHOLD", "0.45"))
+
+# CSV batch classification (ClassifyBatchWorkflow): how many feedback items go
+# into ONE LLM prompt/response (batching, cuts API call count), and how many
+# of those batch calls run concurrently (parallelism, cuts wall-clock time).
+# Small batch size deliberately chosen to bound the "lost in the middle"
+# quality risk of asking an LLM to classify several items in one response.
+BATCH_SIZE = int(os.environ.get("CLASSIFICATION_BATCH_SIZE", "5"))
+BATCH_CONCURRENCY = int(os.environ.get("CLASSIFICATION_BATCH_CONCURRENCY", "3"))

@@ -15,7 +15,7 @@ from datetime import datetime
 from temporalio import activity
 
 from analytics import compute_analytics
-from classifier import classify_or_raise
+from classifier import classify_batch_or_raise
 from db import SessionLocal
 from models import Feedback, ThemeExample
 from reports import get_feedback_in_window, save_report
@@ -25,13 +25,13 @@ from theme_registry import resolve_theme
 
 
 @activity.defn
-def classify_activity(ticket_id: str, feedback: str) -> ClassificationResult:
-    # Calls the RAISING version deliberately: classify()'s own catch-and-
-    # fallback would hide every failure from Temporal, making a future
-    # RetryPolicy meaningless. Here, a real exception propagates so Temporal
-    # can retry transient failures; the WORKFLOW builds the fallback shape
-    # once retries are exhausted (see workflows.py, added in Checkpoint 4).
-    return classify_or_raise(ticket_id, feedback)
+def classify_batch_activity(items: list[dict]) -> list[ClassificationResult]:
+    # Calls the RAISING version deliberately, same principle as the old
+    # single-item classify_activity: a real exception propagates so
+    # Temporal's RetryPolicy can retry transient failures; the WORKFLOW
+    # builds the fallback shape (for the whole batch) once retries are
+    # exhausted (see workflows.py).
+    return classify_batch_or_raise(items)
 
 
 @activity.defn

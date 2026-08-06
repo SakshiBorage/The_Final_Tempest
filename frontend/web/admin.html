@@ -35,8 +35,28 @@
           <span id="report-window">-</span>
           <span id="report-generated" class="text-muted"></span>
         </div>
-        <button id="generate-now-btn">Generate Now</button>
-        <div id="status" class="status" hidden></div>
+
+        <div class="control-actions">
+          <label class="file-input" for="csv-file-input">
+            <span class="file-input-icon">📄</span>
+            <span id="csv-file-name">Choose CSV file...</span>
+          </label>
+          <input type="file" id="csv-file-input" accept=".csv" hidden />
+          <button id="csv-upload-btn" class="btn-secondary">
+            <span class="btn-icon-inline">⬆</span>
+            <span class="btn-label">Upload &amp; Classify CSV</span>
+          </button>
+
+          <span class="control-divider"></span>
+
+          <button id="generate-now-btn">
+            <span class="btn-icon-inline">⚡</span>
+            <span class="btn-label">Generate Now</span>
+          </button>
+        </div>
+
+        <div id="status" class="status status--full" hidden></div>
+        <div id="batch-status" class="status status--full" hidden></div>
       </section>
 
       <section id="empty-state" hidden>
@@ -54,23 +74,19 @@
 
         <section class="charts-grid">
           <div class="chart-card">
-            <h3>Category Distribution</h3>
+            <h3>Top Categories</h3>
             <div class="chart-container"><canvas id="chart-category"></canvas></div>
           </div>
           <div class="chart-card">
-            <h3>Sentiment Distribution</h3>
+            <h3>Sentiment Split</h3>
             <div class="chart-container"><canvas id="chart-sentiment"></canvas></div>
           </div>
-          <div class="chart-card">
-            <h3>Urgency Distribution (primary issue)</h3>
-            <div class="chart-container"><canvas id="chart-urgency"></canvas></div>
-          </div>
-          <div class="chart-card">
-            <h3>Urgency Roll-up (incl. secondary issues)</h3>
-            <div class="chart-container"><canvas id="chart-urgency-rollup"></canvas></div>
+          <div class="chart-card chart-card--wide">
+            <h3>Urgency: Primary Issue vs. Including Secondary Issues</h3>
+            <div class="chart-container"><canvas id="chart-urgency-comparison"></canvas></div>
           </div>
           <div class="chart-card chart-card--wide">
-            <h3>Theme Frequency</h3>
+            <h3>Top Themes</h3>
             <div class="chart-container chart-container--wide"><canvas id="chart-theme"></canvas></div>
           </div>
         </section>
@@ -104,6 +120,70 @@
                 </tr>
               </thead>
               <tbody id="results-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="batch-results" hidden>
+        <h2>Batch Upload Results</h2>
+        <p id="batch-stats" class="text-muted"></p>
+
+        <section class="summary-card">
+          <h3>Executive Summary (this upload)</h3>
+          <p id="batch-executive-summary"></p>
+        </section>
+
+        <section class="kpi-grid" id="batch-kpi-grid"></section>
+
+        <section class="charts-grid">
+          <div class="chart-card">
+            <h3>Top Categories</h3>
+            <div class="chart-container"><canvas id="batch-chart-category"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h3>Sentiment Split</h3>
+            <div class="chart-container"><canvas id="batch-chart-sentiment"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Urgency: Primary Issue vs. Including Secondary Issues</h3>
+            <div class="chart-container"><canvas id="batch-chart-urgency-comparison"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Top Themes</h3>
+            <div class="chart-container chart-container--wide"><canvas id="batch-chart-theme"></canvas></div>
+          </div>
+        </section>
+
+        <section class="explorer">
+          <div class="explorer-header">
+            <h2>Batch Explorer</h2>
+            <label for="batch-category-filter">Filter by category</label>
+            <select id="batch-category-filter"></select>
+          </div>
+          <div class="table-wrapper">
+            <table id="batch-results-table">
+              <colgroup>
+                <col style="width: 12%" />
+                <col style="width: 16%" />
+                <col style="width: 34%" />
+                <col style="width: 12%" />
+                <col style="width: 8%" />
+                <col style="width: 10%" />
+                <col style="width: 8%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Ticket ID</th>
+                  <th>Category</th>
+                  <th>Theme</th>
+                  <th>Sentiment</th>
+                  <th>Score</th>
+                  <th>Urgency</th>
+                  <th>Actionable</th>
+                </tr>
+              </thead>
+              <tbody id="batch-results-tbody"></tbody>
             </table>
           </div>
         </section>

@@ -18,7 +18,7 @@ from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.worker import Worker
 
 from temporal.activities import (
-    classify_activity,
+    classify_batch_activity,
     compute_analytics_activity,
     generate_summary_activity,
     get_feedback_in_window_activity,
@@ -38,7 +38,7 @@ async def main() -> None:
         task_queue=TASK_QUEUE,
         workflows=[ClassifyBatchWorkflow, GenerateReportWorkflow],
         activities=[
-            classify_activity,
+            classify_batch_activity,
             compute_analytics_activity,
             generate_summary_activity,
             match_theme_activity,

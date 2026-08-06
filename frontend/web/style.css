@@ -511,6 +511,11 @@ main.page {
   padding: 1.25rem 1.5rem;
   box-shadow: var(--shadow);
   flex-wrap: wrap;
+  transition: box-shadow 0.15s ease;
+}
+
+.control-panel:hover {
+  box-shadow: var(--shadow-hover);
 }
 
 .control-info {
@@ -522,6 +527,114 @@ main.page {
 
 .control-info span:first-child {
   font-weight: 600;
+}
+
+/* Action buttons + file control sit in a single row with breathing room
+   between them, wrapping onto a new line together only if the viewport is
+   too narrow to fit them. */
+.control-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.control-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+}
+
+.status--full {
+  flex-basis: 100%;
+}
+
+/* Admin control buttons - same gradient/lift treatment as #submit-btn on the
+   public page, so both pages feel like one product. Generate Now is the
+   primary (final) action in the row, so it keeps the solid navy gradient;
+   Upload &amp; Classify is secondary/outlined to show it comes first but
+   carries less visual weight. */
+#generate-now-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-deep) 100%);
+  box-shadow: 0 4px 14px rgba(11, 37, 69, 0.3);
+}
+
+#generate-now-btn:not(:disabled):hover {
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-deep) 100%);
+  box-shadow: 0 6px 18px rgba(11, 37, 69, 0.38);
+}
+
+#generate-now-btn:disabled {
+  background: #93a2b8;
+}
+
+.btn-icon-inline {
+  font-size: 0.85em;
+  line-height: 1;
+}
+
+.btn-secondary#csv-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--surface);
+  color: var(--navy);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.btn-secondary#csv-upload-btn:not(:disabled):hover {
+  background: var(--accent-soft);
+  border-color: var(--navy);
+  color: var(--navy-deep);
+  box-shadow: none;
+  transform: translateY(-1px);
+}
+
+.btn-secondary#csv-upload-btn:disabled {
+  background: var(--surface);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+/* Styled stand-in for the native file input - the raw control looks
+   inconsistent across browsers, so it's visually hidden and this label
+   (which the `for` attribute ties to it) acts as the clickable surface. */
+.file-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: #f9fbfd;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  max-width: 240px;
+}
+
+.file-input-icon {
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.file-input span:not(.file-input-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-input:hover {
+  border-color: var(--navy);
+  border-style: solid;
+  background: #fff;
+  color: var(--navy);
 }
 
 .text-muted {
@@ -631,15 +744,17 @@ button:not(:disabled):hover {
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-soft);
   border-radius: var(--radius);
   padding: 1.1rem 1.2rem;
   box-shadow: var(--shadow);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .kpi-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-hover);
+  border-left-color: var(--accent);
 }
 
 .kpi-label {
@@ -648,8 +763,8 @@ button:not(:disabled):hover {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  margin-bottom: 0.4rem;
   font-weight: 600;
+  margin-bottom: 0.4rem;
 }
 
 .kpi-value {
@@ -657,6 +772,9 @@ button:not(:disabled):hover {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+
+.kpi-value--positive { color: var(--positive); }
+.kpi-value--negative { color: var(--negative); }
 
 #skip-reasons-section summary {
   cursor: pointer;

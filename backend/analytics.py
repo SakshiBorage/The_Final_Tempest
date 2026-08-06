@@ -11,6 +11,7 @@ from collections import Counter
 from schemas import ClassificationResult
 
 EMPTY_ANALYTICS = {
+    "total_tickets": 0,
     "category_distribution": {},
     "theme_distribution": {},
     "sentiment_distribution": {},
@@ -72,8 +73,18 @@ def compute_analytics(results: list[ClassificationResult]) -> dict:
     top_theme_in_top_category, _ = themes_in_top_category.most_common(1)[0]
 
     return {
-        "category_distribution": dict(category_counts),
-        "theme_distribution": dict(theme_counts),
+        # Explicit, pre-computed total - without this, any consumer asking
+        # "how many tickets total" (the assistant bot, specifically) would
+        # have to sum a distribution's values itself to answer, which is
+        # exactly the kind of arithmetic an LLM gets wrong inconsistently -
+        # violating this module's whole "model classifies, code counts"
+        # principle. Never make a number derivable only by summation.
+        "total_tickets": total,
+        # Sorted largest-first so any consumer (charts, tables, the
+        # assistant bot) can read off "what's biggest" without re-sorting -
+        # Counter's own dict() preserves first-seen order, not count order.
+        "category_distribution": dict(category_counts.most_common()),
+        "theme_distribution": dict(theme_counts.most_common()),
         "sentiment_distribution": dict(sentiment_counts),
         "urgency_distribution": dict(urgency_counts),
         "urgency_rollup_distribution": dict(urgency_rollup_counts),
