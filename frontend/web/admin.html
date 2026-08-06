@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkyPulse — Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body class="admin-page">
+
+  <header class="brand-bar">
+    <a href="index.html" class="brand">
+      <span class="brand-mark">✈</span>
+      <span class="brand-name">Sky<span class="brand-name-accent">Pulse</span></span>
+    </a>
+    <span class="brand-tagline">Admin &middot; Feedback Intelligence</span>
+  </header>
+
+  <main class="page">
+    <nav class="tab-nav">
+      <button class="tab-btn active" data-tab="dashboard">Dashboard</button>
+      <button class="tab-btn" data-tab="assistant">Assistant</button>
+    </nav>
+
+    <section id="tab-dashboard" class="tab-content">
+      <section class="control-panel">
+        <div class="control-info">
+          <span id="report-window">-</span>
+          <span id="report-generated" class="text-muted"></span>
+        </div>
+
+        <div class="control-actions">
+          <label class="file-input" for="csv-file-input">
+            <span class="file-input-icon">📄</span>
+            <span id="csv-file-name">Choose CSV file...</span>
+          </label>
+          <input type="file" id="csv-file-input" accept=".csv" hidden />
+          <button id="csv-upload-btn" class="btn-secondary">
+            <span class="btn-icon-inline">⬆</span>
+            <span class="btn-label">Upload &amp; Classify CSV</span>
+          </button>
+
+          <span class="control-divider"></span>
+
+          <button id="generate-now-btn">
+            <span class="btn-icon-inline">⚡</span>
+            <span class="btn-label">Generate Now</span>
+          </button>
+        </div>
+
+        <div id="status" class="status status--full" hidden></div>
+        <div id="batch-status" class="status status--full" hidden></div>
+      </section>
+
+      <section id="empty-state" hidden>
+        <p>No analysis yet.</p>
+        <p id="next-run-text" class="text-muted"></p>
+      </section>
+
+      <section id="results" hidden>
+        <section class="summary-card">
+          <h2>Executive Summary</h2>
+          <p id="executive-summary"></p>
+        </section>
+
+        <section class="kpi-grid" id="kpi-grid"></section>
+
+        <section class="charts-grid">
+          <div class="chart-card">
+            <h3>Top Categories</h3>
+            <div class="chart-container"><canvas id="chart-category"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h3>Sentiment Split</h3>
+            <div class="chart-container"><canvas id="chart-sentiment"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Urgency: Primary Issue vs. Including Secondary Issues</h3>
+            <div class="chart-container"><canvas id="chart-urgency-comparison"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Top Themes</h3>
+            <div class="chart-container chart-container--wide"><canvas id="chart-theme"></canvas></div>
+          </div>
+        </section>
+
+        <section class="explorer">
+          <div class="explorer-header">
+            <h2>Feedback Explorer</h2>
+            <label for="category-filter">Filter by category</label>
+            <select id="category-filter"></select>
+          </div>
+          <div class="table-wrapper">
+            <table id="results-table">
+              <colgroup>
+                <col style="width: 12%" />
+                <col style="width: 16%" />
+                <col style="width: 34%" />
+                <col style="width: 12%" />
+                <col style="width: 8%" />
+                <col style="width: 10%" />
+                <col style="width: 8%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Ticket ID</th>
+                  <th>Category</th>
+                  <th>Theme</th>
+                  <th>Sentiment</th>
+                  <th>Score</th>
+                  <th>Urgency</th>
+                  <th>Actionable</th>
+                </tr>
+              </thead>
+              <tbody id="results-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="batch-results" hidden>
+        <h2>Batch Upload Results</h2>
+        <p id="batch-stats" class="text-muted"></p>
+
+        <section class="summary-card">
+          <h3>Executive Summary (this upload)</h3>
+          <p id="batch-executive-summary"></p>
+        </section>
+
+        <section class="kpi-grid" id="batch-kpi-grid"></section>
+
+        <section class="charts-grid">
+          <div class="chart-card">
+            <h3>Top Categories</h3>
+            <div class="chart-container"><canvas id="batch-chart-category"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h3>Sentiment Split</h3>
+            <div class="chart-container"><canvas id="batch-chart-sentiment"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Urgency: Primary Issue vs. Including Secondary Issues</h3>
+            <div class="chart-container"><canvas id="batch-chart-urgency-comparison"></canvas></div>
+          </div>
+          <div class="chart-card chart-card--wide">
+            <h3>Top Themes</h3>
+            <div class="chart-container chart-container--wide"><canvas id="batch-chart-theme"></canvas></div>
+          </div>
+        </section>
+
+        <section class="explorer">
+          <div class="explorer-header">
+            <h2>Batch Explorer</h2>
+            <label for="batch-category-filter">Filter by category</label>
+            <select id="batch-category-filter"></select>
+          </div>
+          <div class="table-wrapper">
+            <table id="batch-results-table">
+              <colgroup>
+                <col style="width: 12%" />
+                <col style="width: 16%" />
+                <col style="width: 34%" />
+                <col style="width: 12%" />
+                <col style="width: 8%" />
+                <col style="width: 10%" />
+                <col style="width: 8%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Ticket ID</th>
+                  <th>Category</th>
+                  <th>Theme</th>
+                  <th>Sentiment</th>
+                  <th>Score</th>
+                  <th>Urgency</th>
+                  <th>Actionable</th>
+                </tr>
+              </thead>
+              <tbody id="batch-results-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </section>
+
+    <section id="tab-assistant" class="tab-content" hidden>
+      <div class="chat-panel">
+        <div class="chat-header">
+          <h2>Ask the Assistant</h2>
+          <p class="text-muted">Each question is answered independently - no memory of earlier questions in this chat.</p>
+        </div>
+
+        <div id="chat-messages" class="chat-messages">
+          <div class="chat-message chat-message--bot">
+            <div class="chat-bubble">Ask me anything about this feedback - counts, comparisons, urgent tickets, or new themes.</div>
+          </div>
+        </div>
+
+        <div class="chat-input-row">
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="e.g. How many high urgency baggage tickets this week?"
+          />
+          <button id="chat-send-btn">Send</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>

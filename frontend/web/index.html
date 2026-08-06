@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Airline Feedback Classification</title>
+  <title>SkyPulse — Feedback</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -11,88 +11,56 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 </head>
 <body>
-  <header class="page-header">
-    <h1>Airline Feedback Classification</h1>
-    <p class="subtitle">Upload a feedback CSV to classify, score, and summarize it.</p>
+
+  <div class="sky" aria-hidden="true">
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+    <div class="cloud cloud-4"></div>
+    <div class="plane-trail">
+      <span class="plane">✈</span>
+    </div>
+  </div>
+
+  <header class="brand-bar">
+    <div class="brand">
+      <span class="brand-mark">✈</span>
+      <span class="brand-name">Sky<span class="brand-name-accent">Pulse</span></span>
+    </div>
+    <a href="admin.html" class="brand-tagline brand-link">Admin</a>
   </header>
 
-  <main>
-    <section class="upload-panel">
-      <label for="csv-file" class="file-label">
-        <input type="file" id="csv-file" accept=".csv" />
-        <span id="file-name">No file chosen</span>
-      </label>
-      <button id="process-btn" disabled>Process CSV</button>
-      <div id="status" class="status" hidden></div>
+  <main class="page page--centered">
+    <section class="card submit-card">
+      <p class="eyebrow">We read every word</p>
+      <h1>Tell us what happened</h1>
+      <p class="subtitle">Your feedback is reviewed and factored into our reporting.</p>
+
+      <label for="submit-text" class="field-label">Your feedback</label>
+      <textarea
+        id="submit-text"
+        placeholder="e.g. My flight was delayed 4 hours with no updates from the gate staff..."
+        rows="6"
+      ></textarea>
+
+      <button type="button" id="submit-btn">
+        <span class="btn-label">Submit Feedback</span>
+        <span class="btn-icon">✈</span>
+      </button>
+
+      <div id="submit-error" class="submit-error" hidden></div>
     </section>
 
-    <section id="results" hidden>
-      <section class="summary-card">
-        <h2>Executive Summary</h2>
-        <p id="executive-summary"></p>
-      </section>
-
-      <section class="kpi-grid" id="kpi-grid"></section>
-
-      <section id="skip-reasons-section" hidden>
-        <details>
-          <summary id="skip-reasons-summary"></summary>
-          <ul id="skip-reasons-list"></ul>
-        </details>
-      </section>
-
-      <section class="charts-grid">
-        <div class="chart-card">
-          <h3>Category Distribution</h3>
-          <div class="chart-container"><canvas id="chart-category"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Sentiment Distribution</h3>
-          <div class="chart-container"><canvas id="chart-sentiment"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Urgency Distribution (primary issue)</h3>
-          <div class="chart-container"><canvas id="chart-urgency"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Urgency Roll-up (incl. secondary issues)</h3>
-          <div class="chart-container"><canvas id="chart-urgency-rollup"></canvas></div>
-        </div>
-        <div class="chart-card chart-card--wide">
-          <h3>Theme Frequency</h3>
-          <div class="chart-container chart-container--wide"><canvas id="chart-theme"></canvas></div>
-        </div>
-      </section>
-
-      <section class="explorer">
-        <div class="explorer-header">
-          <h2>Feedback Explorer</h2>
-          <label for="category-filter">Filter by category</label>
-          <select id="category-filter" multiple size="4"></select>
-        </div>
-        <div class="table-wrapper">
-          <table id="results-table">
-            <thead>
-              <tr>
-                <th>Ticket ID</th>
-                <th>Category</th>
-                <th>Theme</th>
-                <th>Sentiment</th>
-                <th>Score</th>
-                <th>Urgency</th>
-                <th>Actionable</th>
-              </tr>
-            </thead>
-            <tbody id="results-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-    </section>
+    <p class="footnote">SkyPulse &middot; Every voice shapes the flight ahead.</p>
   </main>
 
-  <script src="app.js"></script>
+  <div id="notification" class="notification hidden">
+    <span id="notification-message"></span>
+    <button id="notification-close" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <script src="feedback.js"></script>
 </body>
 </html>

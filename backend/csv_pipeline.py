@@ -13,6 +13,7 @@ needs a dataframe - keeps the dependency list minimal.
 
 import csv
 import io
+import uuid
 
 from temporal.client import run_batch_workflow
 
@@ -36,6 +37,15 @@ async def parse_and_classify(file_bytes: bytes) -> dict:
     tickets: list[dict] = []
     skip_reasons: dict[str, int] = {}
 
+    # Unique per upload - the CSV's own "id" column (or row position, as a
+    # fallback) is only unique WITHIN one file. Re-uploading the same CSV, or
+    # uploading two different CSVs that both start their "id" column at 1,
+    # would otherwise collide: two totally different feedback rows ending up
+    # with the identical ticket_id "1" in the Feedback table. Prefixing with
+    # a fresh tag per upload keeps ticket_id globally unique while still
+    # preserving the original CSV id as a readable suffix.
+    batch_tag = uuid.uuid4().hex[:8]
+
     for index, row in enumerate(rows, start=1):
         feedback = (row.get("feedback") or "").strip()
         if not feedback:
@@ -45,7 +55,8 @@ async def parse_and_classify(file_bytes: bytes) -> dict:
             continue
 
         # Use the row's own id if it supplied one, otherwise fall back to row position.
-        ticket_id = (row.get("id") or "").strip() or str(index)
+        raw_id = (row.get("id") or "").strip() or str(index)
+        ticket_id = f"{batch_tag}-{raw_id}"
         tickets.append({"ticket_id": ticket_id, "feedback": feedback})
 
     total_rows = len(rows)

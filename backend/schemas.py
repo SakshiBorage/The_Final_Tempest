@@ -1,16 +1,19 @@
 """
 Pydantic schema for a single ticket's classification result.
 
-Validates the LLM's JSON response against the closed taxonomy (taxonomy.py) -
-an invented category/theme, or a mismatched category<->theme pair, fails
-validation rather than silently poisoning downstream data.
+Category stays a closed enum (validated against taxonomy.py) - it's not
+going dynamic. Theme (Phase D onward) is now free-text, extracted by the
+LLM rather than picked from a fixed per-category list - only sanity-checked
+(non-empty, not absurdly long), not cross-validated against a fixed set.
+Canonicalizing a raw theme against theme_registry happens later (Phase E),
+outside this schema.
 """
 
 from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from taxonomy import CATEGORIES, FALLBACK_CATEGORY, FALLBACK_THEME, THEMES_BY_CATEGORY
+from taxonomy import CATEGORIES, FALLBACK_CATEGORY, FALLBACK_THEME
 
 
 class Sentiment(str, Enum):
@@ -25,14 +28,18 @@ class Urgency(str, Enum):
     HIGH = "High"
 
 
-def _check_category_theme(category: str, theme: str) -> None:
-    if category not in THEMES_BY_CATEGORY:
+def _check_category(category: str) -> None:
+    if category not in CATEGORIES:
         raise ValueError(f"Unknown category: {category!r}. Must be one of {CATEGORIES}")
-    if theme not in THEMES_BY_CATEGORY[category]:
-        raise ValueError(
-            f"Theme {theme!r} does not belong to category {category!r}. "
-            f"Allowed themes: {THEMES_BY_CATEGORY[category]}"
-        )
+
+
+def _check_theme(theme: str) -> str:
+    theme = theme.strip()
+    if not theme:
+        raise ValueError("theme must not be empty")
+    if len(theme) > 80:
+        raise ValueError(f"theme too long ({len(theme)} chars) - expected a short phrase")
+    return theme
 
 
 class AdditionalIssue(BaseModel):
@@ -40,10 +47,16 @@ class AdditionalIssue(BaseModel):
     theme: str
     urgency: Urgency
 
-    @model_validator(mode="after")
-    def theme_belongs_to_category(self):
-        _check_category_theme(self.category, self.theme)
-        return self
+    @field_validator("category")
+    @classmethod
+    def category_must_be_known(cls, v: str) -> str:
+        _check_category(v)
+        return v
+
+    @field_validator("theme")
+    @classmethod
+    def theme_is_sane(cls, v: str) -> str:
+        return _check_theme(v)
 
 
 class ClassificationResult(BaseModel):
@@ -59,14 +72,16 @@ class ClassificationResult(BaseModel):
     @field_validator("primary_category")
     @classmethod
     def category_must_be_known(cls, v: str) -> str:
-        if v not in THEMES_BY_CATEGORY:
-            raise ValueError(f"Unknown category: {v!r}. Must be one of {CATEGORIES}")
+        _check_category(v)
         return v
 
-    @model_validator(mode="after")
-    def theme_and_score_consistency(self):
-        _check_category_theme(self.primary_category, self.primary_theme)
+    @field_validator("primary_theme")
+    @classmethod
+    def theme_is_sane(cls, v: str) -> str:
+        return _check_theme(v)
 
+    @model_validator(mode="after")
+    def score_consistency(self):
         if self.sentiment == Sentiment.POSITIVE and self.sentiment_score <= 0.1:
             raise ValueError("sentiment=Positive requires sentiment_score > 0.1")
         if self.sentiment == Sentiment.NEGATIVE and self.sentiment_score >= -0.1:
