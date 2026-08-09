@@ -330,7 +330,10 @@ python3.12 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in OPENAI_API_KEY
-docker compose up -d   # Postgres+pgvector, Temporal Server, Temporal UI
+docker compose up -d    # Postgres+pgvector, Temporal Server, Temporal UI
+cd backend
+alembic upgrade head     # creates all tables (feedback, theme_registry, weekly_report, ...)
+cd .. && python scripts/seed_themes.py   # one-time: seeds theme_registry with embeddings
 ```
 
 **Env vars** (`backend/config.py`):
@@ -342,6 +345,8 @@ docker compose up -d   # Postgres+pgvector, Temporal Server, Temporal UI
 | `MATCH_THRESHOLD` | `0.45` | Theme-matching similarity cutoff (see calibration above) |
 | `CLASSIFICATION_BATCH_SIZE` | `5` | Feedback items per batched classification LLM call |
 | `CLASSIFICATION_BATCH_CONCURRENCY` | `3` | Concurrent batch calls during CSV ingestion |
+
+No secrets are hardcoded anywhere in the codebase — `.env` is git-ignored and is the only place `OPENAI_API_KEY` lives; every request body (`ClassifyRequest`, `AskRequest`, etc.) is validated by Pydantic before touching any business logic.
 
 **Three processes run simultaneously for full functionality:**
 ```bash
